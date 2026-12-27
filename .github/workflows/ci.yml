@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit:
+    name: Build, lint, type-check & unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify commit message convention
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            commits="$(git rev-list "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}")"
+          else
+            commits="HEAD"
+          fi
+          for sha in $commits; do
+            git log -1 --pretty=%B "$sha" > "$RUNNER_TEMP/commit_msg"
+            sh scripts/check-commit-msg.sh "$RUNNER_TEMP/commit_msg"
+          done
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm lint && git diff --exit-code
+
+      - name: Type-check
+        run: pnpm type-check
+
+      - name: Run unit tests
+        run: pnpm test
