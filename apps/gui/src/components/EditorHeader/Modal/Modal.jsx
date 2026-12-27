@@ -17,6 +17,7 @@ import {
   useAreas,
   useDiagram,
   useEnums,
+  useLayout,
   useNavigateWithParams,
   useNotes,
   useSettings,
@@ -25,6 +26,7 @@ import {
   useUndoRedo,
   useViews,
 } from "../../../hooks";
+import { submitDocument } from "../../../sync/ops";
 import { isRtl } from "../../../i18n/utils/rtl";
 import { useExtensions } from "../../../context/ExtensionsContext";
 import { importSQL } from "../../../utils/importSQL";
@@ -58,6 +60,20 @@ const extensionToLanguage = {
   json: "json",
 };
 
+/**
+ * Modals whose OK button replaces the document (or its dialect). They are the
+ * only ones gated on `layout.readOnly`; export/rename/language/share touch
+ * nothing the edit gate cares about. Swaps are blocked at the entry point
+ * because a half-applied swap (collections swallowed by the gate, identity
+ * changed) would corrupt the next autosave.
+ */
+const SWAP_MODALS = new Set([
+  MODAL.OPEN,
+  MODAL.IMPORT,
+  MODAL.IMPORT_SRC,
+  MODAL.IMPORT_DB,
+]);
+
 export default function Modal({
   modal,
   setModal,
@@ -72,13 +88,21 @@ export default function Modal({
   onBack,
 }) {
   const { t, i18n } = useTranslation();
-  const { tables, setTables, setRelationships, database, setSqlHeader } =
-    useDiagram();
-  const { setNotes } = useNotes();
-  const { setAreas } = useAreas();
-  const { setTypes } = useTypes();
-  const { setEnums } = useEnums();
-  const { setViews } = useViews();
+  const {
+    tables,
+    relationships,
+    setTables,
+    setRelationships,
+    database,
+    sqlHeader,
+    setSqlHeader,
+  } = useDiagram();
+  const { notes, setNotes } = useNotes();
+  const { areas, setAreas } = useAreas();
+  const { types, setTypes } = useTypes();
+  const { enums, setEnums } = useEnums();
+  const { views, setViews } = useViews();
+  const { layout } = useLayout();
   const { setTransform } = useTransform();
   const { setUndoStack, setRedoStack } = useUndoRedo();
   const { settings } = useSettings();
@@ -107,24 +131,43 @@ export default function Modal({
   }, [modal, title]);
 
   const overwriteDiagram = () => {
-    setTables(importData.tables);
-    setRelationships(importData.relationships);
-    setAreas(importData.subjectAreas ?? []);
-    setNotes(importData.notes ?? []);
-    setViews(importData.views ?? []);
+    const nextTables = importData.tables ?? [];
+    const nextRelationships = importData.relationships ?? [];
+    const nextAreas = importData.subjectAreas ?? [];
+    const nextNotes = importData.notes ?? [];
+    const nextViews = importData.views ?? [];
+    const nextSqlHeader = importData.sqlHeader ?? "";
+    const nextEnums = databases[database].hasEnums
+      ? importData.enums ?? []
+      : [];
+    const nextTypes = databases[database].hasTypes
+      ? importData.types ?? []
+      : [];
+    setTables(nextTables);
+    setRelationships(nextRelationships);
+    setAreas(nextAreas);
+    setNotes(nextNotes);
+    setViews(nextViews);
     if (importData.title) {
       setTitle(importData.title);
     }
-    if (databases[database].hasEnums && importData.enums) {
-      setEnums(importData.enums);
-    }
-    if (databases[database].hasTypes && importData.types) {
-      setTypes(importData.types);
-    }
+    setEnums(nextEnums);
+    setTypes(nextTypes);
     if (importData.customTypes) {
       mergeCustomTypes(importData.customTypes);
     }
-    setSqlHeader(importData.sqlHeader ?? "");
+    setSqlHeader(nextSqlHeader);
+    submitDocument({
+      database,
+      tables: nextTables,
+      relationships: nextRelationships,
+      areas: nextAreas,
+      notes: nextNotes,
+      enums: nextEnums,
+      types: nextTypes,
+      views: nextViews,
+      sqlHeader: nextSqlHeader,
+    });
   };
 
   const parseSQLAndLoadDiagram = () => {
@@ -212,28 +255,53 @@ export default function Modal({
 
   const applyImportedDiagram = (importedData) => {
     const diagramData = arrangeImported(importedData);
-    if (importSource.overwrite) {
-      setTables(diagramData.tables);
-      setRelationships(diagramData.relationships);
-      if (databases[database].hasTypes) setTypes(diagramData.types ?? []);
-      if (databases[database].hasEnums) setEnums(diagramData.enums ?? []);
+    const overwrite = importSource.overwrite;
+    const nextTables = overwrite
+      ? diagramData.tables
+      : [...tables, ...diagramData.tables];
+    const nextRelationships = overwrite
+      ? diagramData.relationships
+      : [...relationships, ...diagramData.relationships];
+    const nextTypes = databases[database].hasTypes
+      ? overwrite
+        ? diagramData.types ?? []
+        : [...types, ...(diagramData.types ?? [])]
+      : overwrite
+        ? []
+        : types;
+    const nextEnums = databases[database].hasEnums
+      ? overwrite
+        ? diagramData.enums ?? []
+        : [...enums, ...(diagramData.enums ?? [])]
+      : overwrite
+        ? []
+        : enums;
+    const nextAreas = overwrite ? [] : areas;
+    const nextNotes = overwrite ? [] : notes;
+    const nextViews = overwrite ? [] : views;
+    if (overwrite) {
       setTransform((prev) => ({ ...prev, pan: { x: 0, y: 0 } }));
+    }
+    setTables(nextTables);
+    setRelationships(nextRelationships);
+    setTypes(nextTypes);
+    setEnums(nextEnums);
+    if (overwrite) {
       setNotes([]);
       setAreas([]);
       setViews([]);
-    } else {
-      setTables((prev) => [...prev, ...diagramData.tables]);
-      setRelationships((prev) =>
-        [...prev, ...diagramData.relationships].map((r, i) => ({
-          ...r,
-          id: i,
-        })),
-      );
-      if (databases[database].hasTypes && diagramData.types.length)
-        setTypes((prev) => [...prev, ...diagramData.types]);
-      if (databases[database].hasEnums && diagramData.enums.length)
-        setEnums((prev) => [...prev, ...diagramData.enums]);
     }
+    submitDocument({
+      database,
+      tables: nextTables,
+      relationships: nextRelationships,
+      areas: nextAreas,
+      notes: nextNotes,
+      enums: nextEnums,
+      types: nextTypes,
+      views: nextViews,
+      sqlHeader,
+    });
 
     setUndoStack([]);
     setRedoStack([]);
@@ -284,6 +352,8 @@ export default function Modal({
   };
 
   const getModalOnOk = async () => {
+    // A document swap that the gate shut while the modal was open must not run.
+    if (SWAP_MODALS.has(modal) && layout.readOnly) return;
     switch (modal) {
       case MODAL.IMG:
         saveAs(
@@ -352,7 +422,7 @@ export default function Modal({
       }
       case MODAL.OPEN:
         if (!selectedDiagramId) return;
-        navigate(`/editor/diagrams/${selectedDiagramId}`, "_blank");
+        navigate(`/editor/diagrams/${selectedDiagramId}`);
         setModal(MODAL.NONE);
         return;
       case MODAL.RENAME:
@@ -482,6 +552,7 @@ export default function Modal({
   };
 
   const okDisabled =
+    (SWAP_MODALS.has(modal) && layout.readOnly) ||
     (error && error?.type === STATUS.ERROR) ||
     (modal === MODAL.IMPORT && (error.type === STATUS.ERROR || !importData)) ||
     (modal === MODAL.RENAME && title === "") ||

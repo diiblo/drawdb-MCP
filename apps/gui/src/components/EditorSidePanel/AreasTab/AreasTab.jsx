@@ -7,6 +7,7 @@ import { SortableList } from "../../SortableList/SortableList";
 import SearchBar from "./SearchBar";
 import AreaInfo from "./AreaDetails";
 import { useTranslation } from "react-i18next";
+import { submitCollection } from "../../../sync/ops";
 
 export default function AreasTab() {
   const { areas, addArea, setAreas } = useAreas();
@@ -39,7 +40,11 @@ export default function AreasTab() {
           <SortableList
             keyPrefix="areas-tab"
             items={areas}
-            onChange={(newAreas) => setAreas(newAreas)}
+            onChange={(newAreas) => {
+              const next = newAreas.map((a, i) => ({ ...a, id: i }));
+              setAreas(next);
+              submitCollection("areas", next);
+            }}
             afterChange={() => setSaveState(State.SAVING)}
             renderItem={renderAreaListItem}
           />

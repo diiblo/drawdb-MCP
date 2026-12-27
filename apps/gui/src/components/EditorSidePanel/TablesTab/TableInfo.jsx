@@ -32,7 +32,7 @@ export default function TableInfo({ data }) {
   const [commentActiveKey, setCommentActiveKey] = useState("");
   const [showComment, setShowComment] = useState(false);
   const { layout } = useLayout();
-  const { deleteTable, updateTable, setTables } = useDiagram();
+  const { deleteTable, updateTable } = useDiagram();
   const { setUndoStack, setRedoStack } = useUndoRedo();
   const { setSaveState } = useSaveState();
   const [editField, setEditField] = useState({});
@@ -184,13 +184,7 @@ export default function TableInfo({ data }) {
       <SortableList
         items={data.fields}
         keyPrefix={`table-${data.id}`}
-        onChange={(newFields) =>
-          setTables((prev) =>
-            prev.map((t) =>
-              t.id === data.id ? { ...t, fields: newFields } : t,
-            ),
-          )
-        }
+        onChange={(newFields) => updateTable(data.id, { fields: newFields })}
         afterChange={() => setSaveState(State.SAVING)}
         renderItem={(item, i) => (
           <TableField

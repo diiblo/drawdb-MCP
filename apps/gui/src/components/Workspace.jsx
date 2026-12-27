@@ -29,7 +29,17 @@ import {
   useViews,
   useNavigateWithParams,
 } from "../hooks";
+import RemoteControl from "../remote-control/RemoteControl";
+import { isRemoteControlEnabled } from "../remote-control/enabled";
+import { markDocumentReady } from "../sync/documentReady";
+import { runUnguarded } from "../sync/editGuard";
+import { submitDocument } from "../sync/ops";
+import { onRemoteApplied } from "../sync/remoteOrigin";
+import { SYNC_SYNCED, isEditable } from "../sync/syncStatus";
+import useSyncStatus from "../sync/useSyncStatus";
+import { normalizeDiagramIds } from "../utils/normalizeIds";
 import FloatingControls from "./FloatingControls";
+import SyncBanner from "./SyncBanner";
 import StartModal from "./StartModal";
 import { Button, Modal, Toast } from "@douyinfe/semi-ui";
 import { IconAlertTriangle } from "@douyinfe/semi-icons";
@@ -53,6 +63,24 @@ export const IdContext = createContext({
 
 const SIDEPANEL_MIN_WIDTH = 374;
 
+/** Areas and notes are index-addressed: their `id` IS their array index. */
+const reIndex = (items) =>
+  (items ?? []).map((item, index) => ({ ...item, id: index }));
+
+/** Valid dialect id, or GENERIC for a legacy/unknown value. */
+const coerceDatabase = (database) =>
+  databases[database] ? database : DB.GENERIC;
+
+/**
+ * Wrap a `load()` body so the setters inside it bypass the read-only gate
+ * (../sync/editGuard.js). The editor's own document load is not a user edit —
+ * it is what FILLS the document the handshake then offers — and at boot it
+ * runs in the pre-handshake window, which is exactly when the gate is shut.
+ * Deliberately NOT `runAsRemote`, which would additionally suppress the
+ * `submitDocument` op.
+ */
+const applyLoaded = (fn) => runUnguarded(fn);
+
 export default function WorkSpace({ forcedDiagramId } = {}) {
   const [gistId, setGistId] = useState("");
   const [version, setVersion] = useState("");
@@ -66,6 +94,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [selectedDb, setSelectedDb] = useState("");
   const [startWith, setStartWith] = useState(null);
+  const [documentLoaded, setDocumentLoaded] = useState(false);
 
   const [diagramSource, setDiagramSource] = useState(null);
   const [dismissedBanners, setDismissedBanners] =
@@ -106,6 +135,11 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   const extensions = useMemo(() => extensionValues ?? {}, [extensionValues]);
   const cloudOnly = typeof extensions.cloudSave === "function";
   const cloudLoad = extensions.cloudLoad;
+
+  const remoteControlEnabled = isRemoteControlEnabled();
+  const syncStatus = useSyncStatus();
+  const aiAssistantConnected = syncStatus === SYNC_SYNCED;
+  const syncReadOnly = !isEditable(syncStatus);
 
   const handleResize = (e) => {
     if (!resize) return;
@@ -365,41 +399,75 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
       return { diagram: null, source: null };
     };
 
+    /**
+     * Apply a stored row to the editor and tell the backend (DOC op). The
+     * setters run under `runUnguarded` because this is the editor's own load,
+     * not a user edit — at boot it runs while the read-only gate is shut.
+     */
     const applyDiagramState = (diagram) => {
+      const dbType = coerceDatabase(diagram.database);
+      const { tables: nextTables, relationships: nextRelationships } =
+        normalizeDiagramIds({
+          tables: diagram.tables,
+          relationships: diagram.references,
+        });
+      const nextAreas = reIndex(diagram.areas);
+      const nextNotes = reIndex(diagram.notes);
+      const nextViews = diagram.views ?? [];
+      const nextSqlHeader = diagram.sqlHeader ?? "";
+      const nextEnums = diagram.enums ?? [];
+      const nextTypes = diagram.types ?? [];
       loadedLastModifiedRef.current = diagram.lastModified;
-      setDatabase(diagram.database || DB.GENERIC);
-      setGistId(diagram.gistId);
-      setLoadedFromGistId(diagram.loadedFromGistId);
-      setTitle(diagram.name);
-      setTables(diagram.tables);
-      setRelationships(diagram.references);
-      setAreas(diagram.areas);
-      setNotes(diagram.notes);
-      setTransform({ pan: diagram.pan, zoom: diagram.zoom });
-      setTypes(diagram.types ?? []);
-      setEnums(diagram.enums ?? []);
-      setViews(diagram.views ?? []);
-      setSqlHeader(diagram.sqlHeader ?? "");
+      applyLoaded(() => {
+        setDatabase(dbType);
+        setGistId(diagram.gistId);
+        setLoadedFromGistId(diagram.loadedFromGistId);
+        setTitle(diagram.name);
+        setTables(nextTables);
+        setRelationships(nextRelationships);
+        setAreas(nextAreas);
+        setNotes(nextNotes);
+        setTransform({ pan: diagram.pan, zoom: diagram.zoom });
+        setTypes(nextTypes);
+        setEnums(nextEnums);
+        setViews(nextViews);
+        setSqlHeader(nextSqlHeader);
+      });
+      submitDocument({
+        database: dbType,
+        tables: nextTables,
+        relationships: nextRelationships,
+        areas: nextAreas,
+        notes: nextNotes,
+        enums: nextEnums,
+        types: nextTypes,
+        views: nextViews,
+        sqlHeader: nextSqlHeader,
+      });
     };
 
     const resetEditorState = () => {
       loadedLastModifiedRef.current = null;
-      setTables([]);
-      setRelationships([]);
-      setAreas([]);
-      setNotes([]);
-      setTypes([]);
-      setEnums([]);
-      setViews([]);
-      setSqlHeader("");
-      setUndoStack([]);
-      setRedoStack([]);
-      setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
-      setTitle("Untitled diagram");
-      setGistId("");
-      setLoadedFromGistId("");
-      setLayout((prev) => ({ ...prev, readOnly: false }));
-      setDiagramSource(null);
+      applyLoaded(() => {
+        setDatabase(DB.GENERIC);
+        setTables([]);
+        setRelationships([]);
+        setAreas([]);
+        setNotes([]);
+        setTypes([]);
+        setEnums([]);
+        setViews([]);
+        setSqlHeader("");
+        setUndoStack([]);
+        setRedoStack([]);
+        setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
+        setTitle("Untitled diagram");
+        setGistId("");
+        setLoadedFromGistId("");
+        setLayout((prev) => ({ ...prev, readOnly: false }));
+        setDiagramSource(null);
+      });
+      submitDocument({ database: DB.GENERIC });
     };
 
     const loadLatestDiagram = async () => {
@@ -444,42 +512,92 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         if (selectedDb === "") setShowSelectDbModal(true);
         return;
       }
+      const dbType = coerceDatabase(template.database);
+      const { tables: nextTables, relationships: nextRelationships } =
+        normalizeDiagramIds({
+          tables: template.tables,
+          relationships: template.relationships,
+        });
+      const nextAreas = reIndex(template.subjectAreas);
+      const nextNotes = reIndex(template.notes);
+      const nextViews = template.views ?? [];
+      const nextSqlHeader = template.sqlHeader ?? "";
+      const nextEnums = template.enums ?? [];
+      const nextTypes = template.types ?? [];
       setDiagramSource(null);
-      setDatabase(template.database || DB.GENERIC);
-      setTitle(template.title);
-      setTables(template.tables);
-      setRelationships(template.relationships);
-      setAreas(template.subjectAreas);
-      setNotes(template.notes);
-      setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
-      setUndoStack([]);
-      setRedoStack([]);
-      setTypes(template.types ?? []);
-      setEnums(template.enums ?? []);
-      setViews(template.views ?? []);
-      setSqlHeader(template.sqlHeader ?? "");
+      applyLoaded(() => {
+        setDatabase(dbType);
+        setTitle(template.title);
+        setTables(nextTables);
+        setRelationships(nextRelationships);
+        setAreas(nextAreas);
+        setNotes(nextNotes);
+        setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
+        setUndoStack([]);
+        setRedoStack([]);
+        setTypes(nextTypes);
+        setEnums(nextEnums);
+        setViews(nextViews);
+        setSqlHeader(nextSqlHeader);
+      });
+      submitDocument({
+        database: dbType,
+        tables: nextTables,
+        relationships: nextRelationships,
+        areas: nextAreas,
+        notes: nextNotes,
+        enums: nextEnums,
+        types: nextTypes,
+        views: nextViews,
+        sqlHeader: nextSqlHeader,
+      });
     };
 
     const loadFromGist = async (shareId, diagramId = null) => {
       try {
         const { data } = await get(shareId);
         const parsed = JSON.parse(data.files[SHARE_FILENAME].content);
-        setDiagramSource(null);
-        setUndoStack([]);
-        setRedoStack([]);
-        setGistId(shareId);
-        setLoadedFromGistId(shareId);
-        setDatabase(parsed.database);
-        setTitle(parsed.title);
-        setTables(parsed.tables);
-        setRelationships(parsed.relationships);
-        setNotes(parsed.notes);
-        setAreas(parsed.subjectAreas);
-        setTransform(parsed.transform);
-        setTypes(parsed.types ?? []);
-        setEnums(parsed.enums ?? []);
-        setViews(parsed.views ?? []);
-        setSqlHeader(parsed.sqlHeader ?? "");
+        const dbType = coerceDatabase(parsed.database);
+        const { tables: nextTables, relationships: nextRelationships } =
+          normalizeDiagramIds({
+            tables: parsed.tables,
+            relationships: parsed.relationships,
+          });
+        const nextAreas = reIndex(parsed.subjectAreas);
+        const nextNotes = reIndex(parsed.notes);
+        const nextViews = parsed.views ?? [];
+        const nextSqlHeader = parsed.sqlHeader ?? "";
+        const nextEnums = parsed.enums ?? [];
+        const nextTypes = parsed.types ?? [];
+        applyLoaded(() => {
+          setDiagramSource(null);
+          setUndoStack([]);
+          setRedoStack([]);
+          setGistId(shareId);
+          setLoadedFromGistId(shareId);
+          setDatabase(dbType);
+          setTitle(parsed.title);
+          setTables(nextTables);
+          setRelationships(nextRelationships);
+          setNotes(nextNotes);
+          setAreas(nextAreas);
+          setTransform(parsed.transform);
+          setTypes(nextTypes);
+          setEnums(nextEnums);
+          setViews(nextViews);
+          setSqlHeader(nextSqlHeader);
+        });
+        submitDocument({
+          database: dbType,
+          tables: nextTables,
+          relationships: nextRelationships,
+          areas: nextAreas,
+          notes: nextNotes,
+          enums: nextEnums,
+          types: nextTypes,
+          views: nextViews,
+          sqlHeader: nextSqlHeader,
+        });
         if (parsed.customTypes) mergeCustomTypes(parsed.customTypes);
         if (diagramId) {
           navigate(`/editor/diagrams/${diagramId}`, { replace: true });
@@ -590,22 +708,50 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
     return () => clearTimeout(timer);
   }, [transform.zoom, settings.autosave, tables.length, setSaveState]);
 
+  /**
+   * The database picker is obsolete once the backend supplies the document
+   * (adoption) or answers with a push: confirming it would overwrite an
+   * adopted dialect. Withdraw the question in the adoption's own commit.
+   */
+  useEffect(
+    () =>
+      onRemoteApplied(() => {
+        setShowSelectDbModal(false);
+      }),
+    [],
+  );
+
+  /**
+   * Autosave. Suspended while VIEWING A HISTORICAL VERSION (a past revision
+   * shown under the current diagram's id), and while the database picker is
+   * up. Keyed on `version`, not on `layout.readOnly`, because
+   * `layout.readOnly` now also folds in the sync gate — and sync read-only
+   * must STILL save to IndexedDB (the adoption sets SAVING on purpose).
+   */
   useEffect(() => {
-    if (layout.readOnly) return;
+    if (version) return;
+    if (showSelectDbModal) return;
 
     if (saveState !== State.SAVING) return;
 
     save();
-  }, [saveState, layout, save]);
+  }, [saveState, version, showSelectDbModal, save]);
 
   useEffect(() => {
     document.title = "Editor | drawDB";
 
-    load();
+    load().finally(() => setDocumentLoaded(true));
   }, [load]);
+
+  // Release the remote-control handshake only once the loaded document has
+  // COMMITTED (running in an effect, not in the promise callback).
+  useEffect(() => {
+    if (documentLoaded) markDocumentReady();
+  }, [documentLoaded]);
 
   return (
     <div className="h-full flex flex-col overflow-hidden theme">
+      {remoteControlEnabled && <RemoteControl />}
       <IdContext.Provider value={{ gistId, setGistId, version, setVersion }}>
         <ControlPanel
           title={title}
@@ -617,8 +763,13 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           setStartWith={setStartWith}
           onBackToStart={() => setShowSelectDbModal(true)}
           onMoveToCloud={onMoveToCloud}
+          aiAssistantConnected={
+            remoteControlEnabled ? aiAssistantConnected : null
+          }
         />
       </IdContext.Provider>
+      {/* Renders nothing unless the tab is remote-controlled AND out of sync. */}
+      <SyncBanner />
       <div
         className="flex h-full overflow-y-auto"
         onPointerUp={(e) => e.isPrimary && setResize(false)}
@@ -646,15 +797,21 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
             />
           )}
           {version && (
+            /* Both buttons END version viewing, and both are document swaps:
+               "return to current" reloads the real diagram, "restore" keeps
+               the historical content. `syncReadOnly`, not `layout.readOnly`,
+               because viewing a version sets the latter. */
             <div className="absolute right-8 top-2 space-x-2">
               <Button
                 icon={<i className="fa-solid fa-rotate-right mt-0.5"></i>}
+                disabled={syncReadOnly}
                 onClick={() => setShowRestoreModal(true)}
               >
                 {t("restore_version")}
               </Button>
               <Button
                 type="tertiary"
+                disabled={syncReadOnly}
                 onClick={returnToCurrentDiagram}
                 icon={<i className="bi bi-arrow-return-right mt-1"></i>}
               >
@@ -693,12 +850,14 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
       <StartModal
         visible={showSelectDbModal}
         onStart={(database, option) => {
+          if (layout.readOnly) return;
           setSelectedDb(database);
           setDatabase(database);
           setShowSelectDbModal(false);
           if (option.modal) setStartWith(option);
         }}
         onTemplate={(templateId) => {
+          if (layout.readOnly) return;
           setShowSelectDbModal(false);
           navigate(`/editor/templates/${templateId}`, { replace: true });
         }}
@@ -717,6 +876,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         okText={t("continue")}
         cancelText={t("cancel")}
         onOk={() => {
+          if (layout.readOnly) return;
           setLayout((prev) => ({ ...prev, readOnly: false }));
           setShowRestoreModal(false);
           setVersion(null);

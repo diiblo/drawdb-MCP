@@ -6,7 +6,7 @@ import { DB, IMPORT_FROM, MODAL } from "../data/constants";
 import { databases } from "../data/databases";
 import { db } from "../data/db";
 import { Slot } from "../context/ExtensionsContext";
-import { useSettings } from "../hooks";
+import { useLayout, useSettings } from "../hooks";
 import New from "./EditorHeader/Modal/New";
 
 const STEP = {
@@ -18,6 +18,7 @@ const STEP = {
 export default function StartModal({ visible, onStart, onTemplate }) {
   const { t } = useTranslation();
   const { settings } = useSettings();
+  const { layout } = useLayout();
   const [step, setStep] = useState(STEP.DATABASE);
   const [selectedStart, setSelectedStart] = useState(0);
   const [selectedDb, setSelectedDb] = useState("");
@@ -110,7 +111,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
         step === STEP.DATABASE ? (
           <Button
             theme="solid"
-            disabled={selectedDb === ""}
+            disabled={selectedDb === "" || layout.readOnly}
             onClick={() => {
               setSelectedStart(0);
               setStep(STEP.START);
@@ -131,7 +132,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
             {step === STEP.TEMPLATE ? (
               <Button
                 theme="solid"
-                disabled={selectedTemplateId === -1}
+                disabled={selectedTemplateId === -1 || layout.readOnly}
                 onClick={() => onTemplate(selectedTemplateId)}
               >
                 {t("create")}
@@ -139,6 +140,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
             ) : (
               <Button
                 theme="solid"
+                disabled={layout.readOnly}
                 onClick={() => start(startOptions[selectedStart])}
               >
                 {startOptions[selectedStart]?.template
@@ -155,7 +157,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
           {startOptions.map((o, i) => (
             <button
               key={o.title}
-              disabled={!!o.unsupported}
+              disabled={!!o.unsupported || layout.readOnly}
               tabIndex={selectedStart === i ? 0 : -1}
               onClick={() => setSelectedStart(i)}
               onFocus={() => setSelectedStart(i)}

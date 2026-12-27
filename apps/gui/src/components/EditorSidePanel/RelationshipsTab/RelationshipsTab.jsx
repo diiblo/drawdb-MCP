@@ -8,6 +8,7 @@ import { ObjectType, State } from "../../../data/constants";
 import { useTranslation } from "react-i18next";
 import { SortableList } from "../../SortableList/SortableList";
 import { DragHandle } from "../../SortableList/DragHandle";
+import { submitCollection } from "../../../sync/ops";
 
 export default function RelationshipsTab() {
   const { relationships, setRelationships } = useDiagram();
@@ -46,7 +47,10 @@ export default function RelationshipsTab() {
           <SortableList
             keyPrefix="relationships-tab"
             items={relationships}
-            onChange={(newRelationships) => setRelationships(newRelationships)}
+            onChange={(newRelationships) => {
+              setRelationships(newRelationships);
+              submitCollection("relationships", newRelationships);
+            }}
             afterChange={() => setSaveState(State.SAVING)}
             renderItem={renderRelationshipListItem}
           />

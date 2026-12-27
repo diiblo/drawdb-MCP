@@ -15,6 +15,7 @@ import { UndoRedoActionsContext } from "../../../context/UndoRedoContext";
 import { Action, ObjectType, State } from "../../../data/constants";
 import { useTranslation } from "react-i18next";
 import { getTableCenter } from "../../../utils/utils";
+import { submitCollection } from "../../../sync/ops";
 import { DragHandle } from "../../SortableList/DragHandle";
 import { SortableList } from "../../SortableList/SortableList";
 import SearchBar from "./SearchBar";
@@ -76,7 +77,10 @@ export default function TablesTab() {
           <SortableList
             keyPrefix="tables-tab"
             items={tables}
-            onChange={(newTables) => setTables(newTables)}
+            onChange={(newTables) => {
+              setTables(newTables);
+              submitCollection("tables", newTables);
+            }}
             afterChange={() => setSaveState(State.SAVING)}
             renderItem={renderTableListItem}
           />

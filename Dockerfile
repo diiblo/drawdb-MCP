@@ -5,6 +5,7 @@ COPY package*.json ./
 RUN npm ci
 COPY . .
 ENV NODE_OPTIONS="--max-old-space-size=4096"
+ENV VITE_REMOTE_CONTROL_ENABLED=true
 RUN npm run build
 
 # Stage 2: Setup the Nginx Server to serve the app

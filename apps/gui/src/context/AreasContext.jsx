@@ -1,12 +1,23 @@
 import { Toast } from "@douyinfe/semi-ui";
-import { createContext, useState } from "react";
-import { nanoid } from "nanoid";
+import { createContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Action, ObjectType, defaultBlue } from "../data/constants";
-import { useSelect, useTransform, useUndoRedo, useCollab } from "../hooks";
+import { useSelect, useTransform, useUndoRedo } from "../hooks";
 import { cascadePosition } from "../utils/rect";
+import { guardMutations } from "../sync/editGuard";
+import { submitOp } from "../sync/opQueue";
+import { submitDerivedCollection } from "../sync/ops";
+import { syncCommittedCollection } from "../sync/committedCollections";
 
 export const AreasContext = createContext(null);
+
+/**
+ * Everything on this context that WRITES the document, gated by the read-only
+ * gate (../sync/editGuard.js). `setAreas` is in the list because the
+ * document-level user paths — import, clear, open, version restore — go
+ * through it and nothing else.
+ */
+const MUTATIONS = ["setAreas", "addArea", "updateArea", "deleteArea"];
 
 export default function AreasContextProvider({ children }) {
   const { t } = useTranslation();
@@ -14,21 +25,54 @@ export default function AreasContextProvider({ children }) {
   const { transform } = useTransform();
   const { selectedElement, setSelectedElement } = useSelect();
   const { setUndoStack, setRedoStack } = useUndoRedo();
-  const { emitDelta, isApplyingRemoteRef } = useCollab();
-  const shouldEmit = () => !isApplyingRemoteRef?.current;
 
-  const addArea = (data, addToHistory = true, index = areas.length) => {
-    let created = data;
+  // Next available numeric id, advanced SYNCHRONOUSLY so two adds inside one
+  // React batch cannot collide, and re-synced from state on every commit.
+  // Area ids ARE their array index (the wire model the backend shares).
+  const nextIdRef = useRef(0);
+  useEffect(() => {
+    nextIdRef.current = areas.length;
+  }, [areas]);
+
+  // Keep the submit layer's view of `areas` tied to what the editor committed
+  // - see sync/committedCollections.js.
+  useEffect(() => syncCommittedCollection("areas", areas), [areas]);
+
+  /**
+   * @param data                        `null` -> build a default area; an entity -> insert THAT
+   *                                    entity at `data.id`, re-packing the index ids.
+   * @param addToHistory                push an undo entry.
+   * @param options.requireAppendIndex  enforce `data.id === <next index>` before touching state
+   *                                    (used by the materialized remote push).
+   */
+  const addArea = (data, addToHistory = true, options = {}) => {
+    const { requireAppendIndex = false } = options ?? {};
+    let created;
     if (data) {
+      if (requireAppendIndex && data.id !== nextIdRef.current) {
+        throw new Error(
+          `addArea with data must carry the next index as its id: expected ${nextIdRef.current}, got ${data.id}`,
+        );
+      }
+      created = data;
+      nextIdRef.current += 1;
       setAreas((prev) => {
         const temp = prev.slice();
-        temp.splice(index, 0, data);
-        return temp;
+        temp.splice(data.id, 0, data);
+        return temp.map((a, i) => ({ ...a, id: i }));
+      });
+      // Splice-at-index + re-pack is not an op, so the backend gets the
+      // resulting ARRAY. DERIVED, so repeated restores in one tick compose.
+      submitDerivedCollection("areas", (prev) => {
+        const temp = prev.slice();
+        temp.splice(data.id, 0, data);
+        return temp.map((a, i) => ({ ...a, id: i }));
       });
     } else {
       const width = 200;
       const height = 200;
-      const id = nanoid();
+      const id = nextIdRef.current;
+      nextIdRef.current = id + 1;
       created = {
         id,
         name: `area_${id}`,
@@ -42,6 +86,8 @@ export default function AreasContextProvider({ children }) {
         locked: false,
       };
       setAreas((prev) => [...prev, created]);
+      // MATERIALIZED add carrying the exact area that was committed.
+      submitOp({ type: "addArea", data: created });
     }
     if (addToHistory) {
       setUndoStack((prev) => [
@@ -55,14 +101,7 @@ export default function AreasContextProvider({ children }) {
       ]);
       setRedoStack([]);
     }
-    if (shouldEmit() && created) {
-      emitDelta({
-        target: "area",
-        action: "create",
-        entityId: created.id,
-        data: [created],
-      });
-    }
+    return created;
   };
 
   const deleteArea = (id, addToHistory = true) => {
@@ -76,12 +115,17 @@ export default function AreasContextProvider({ children }) {
           element: ObjectType.AREA,
           data: areas[index],
           index,
-          message: t("delete_area", { areaName: areas[index].name }),
+          message: t("delete_area", { areaName: areas[index]?.name }),
         },
       ]);
       setRedoStack([]);
     }
-    setAreas((prev) => prev.filter((e) => e.id !== id));
+    // The removal re-packs the numeric index ids, locally and on the backend
+    // (the `deleteArea` op does the same re-pack).
+    setAreas((prev) =>
+      prev.filter((e) => e.id !== id).map((e, i) => ({ ...e, id: i })),
+    );
+    submitOp({ type: "deleteArea", id: String(id) });
     if (
       selectedElement.element === ObjectType.AREA &&
       id === selectedElement.id
@@ -92,14 +136,6 @@ export default function AreasContextProvider({ children }) {
         id: -1,
         open: false,
       }));
-    }
-    if (shouldEmit()) {
-      emitDelta({
-        target: "area",
-        action: "delete",
-        entityId: id,
-        data: [id],
-      });
     }
   };
 
@@ -115,26 +151,22 @@ export default function AreasContextProvider({ children }) {
         return t;
       }),
     );
-    if (shouldEmit()) {
-      emitDelta({
-        target: "area",
-        action: "update",
-        entityId: id,
-        data: [id, values],
-      });
-    }
+    submitOp({ type: "updateArea", id: String(id), updates: values });
   };
 
   return (
     <AreasContext.Provider
-      value={{
-        areas,
-        setAreas,
-        updateArea,
-        addArea,
-        deleteArea,
-        areasCount: areas.length,
-      }}
+      value={guardMutations(
+        {
+          areas,
+          setAreas,
+          updateArea,
+          addArea,
+          deleteArea,
+          areasCount: areas.length,
+        },
+        MUTATIONS,
+      )}
     >
       {children}
     </AreasContext.Provider>

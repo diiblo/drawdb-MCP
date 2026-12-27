@@ -412,6 +412,25 @@ const fr = {
     no_diagrams_match_filters: "Aucun diagramme ne correspond à vos filtres.",
     failed_to_load_short: "Échec du chargement",
     invalid_dbml: "DBML invalide",
+    diagram_sync_failed:
+      "Échec de la synchronisation du diagramme avec le backend MCP",
+    diagram_handshake_failed:
+      "Impossible de synchroniser ce diagramme avec le backend MCP - l'édition reste en pause jusqu'à la réussite. Recharger la page réessaie.",
+    sync_connecting:
+      "Connexion au backend MCP - l'édition est en pause jusqu'à la synchronisation.",
+    sync_disconnected:
+      "Déconnecté du backend MCP, reconnexion - l'édition est en pause jusqu'à la synchronisation.",
+    sync_kicked:
+      "Connexion reprise par un autre onglet/fenêtre - l'édition est en pause. Rechargez cette page pour reprendre le contrôle.",
+    read_only_no_swap:
+      "Lecture seule pendant la déconnexion - impossible de changer de diagramme",
+    mcp_connected: "MCP connecté",
+    mcp_reconnected: "MCP reconnecté",
+    mcp_disconnected: "MCP déconnecté, reconnexion...",
+    mcp_kicked:
+      "MCP déconnecté - connexion reprise par un autre onglet/fenêtre",
+    mcp_connected_indicator: "MCP connecté",
+    mcp_disconnected_indicator: "MCP déconnecté",
   },
 };
 

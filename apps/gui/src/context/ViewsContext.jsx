@@ -1,11 +1,23 @@
-import { createContext, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { Action, ObjectType, defaultBlue } from "../data/constants";
-import { useTransform, useUndoRedo, useSelect, useCollab } from "../hooks";
+import { useTransform, useUndoRedo, useSelect } from "../hooks";
 import { Toast } from "@douyinfe/semi-ui";
 import { useTranslation } from "react-i18next";
 import { nanoid } from "nanoid";
+import { guardMutations } from "../sync/editGuard";
+import { submitOp } from "../sync/opQueue";
+import { submitDerivedCollection } from "../sync/ops";
+import { syncCommittedCollection } from "../sync/committedCollections";
 
 export const ViewsContext = createContext(null);
+
+/**
+ * Everything on this context that WRITES the document, gated by the read-only
+ * gate (../sync/editGuard.js). `setViews` is in the list because the
+ * document-level user paths — import, clear, open, version restore — go
+ * through it and nothing else.
+ */
+const MUTATIONS = ["setViews", "addView", "updateView", "deleteView"];
 
 export default function ViewsContextProvider({ children }) {
   const { t } = useTranslation();
@@ -13,34 +25,45 @@ export default function ViewsContextProvider({ children }) {
   const { transform } = useTransform();
   const { setUndoStack, setRedoStack } = useUndoRedo();
   const { selectedElement, setSelectedElement } = useSelect();
-  const { emitDelta, isApplyingRemoteRef } = useCollab();
 
-  const shouldEmit = () => !isApplyingRemoteRef?.current;
+  // Keep the submit layer's view of `views` tied to what the editor committed
+  // - see sync/committedCollections.js.
+  useEffect(() => syncCommittedCollection("views", views), [views]);
 
   const addView = (data, addToHistory = true) => {
-    const id = nanoid();
-    const newView = {
-      id,
-      name: `view_${views.length}`,
-      x: transform.pan.x,
-      y: transform.pan.y,
-      baseTableId: null,
-      joins: [],
-      columns: [],
-      conditions: [],
-      comment: "",
-      materialized: false,
-      color: defaultBlue,
-      locked: false,
-    };
+    let created;
     if (data) {
+      created = data.view;
       setViews((prev) => {
         const temp = prev.slice();
         temp.splice(data.index ?? prev.length, 0, data.view);
         return temp;
       });
+      // Splice-at-index is not an op, so the backend gets the resulting ARRAY.
+      submitDerivedCollection("views", (prev) => {
+        const temp = prev.slice();
+        temp.splice(data.index ?? prev.length, 0, data.view);
+        return temp;
+      });
     } else {
-      setViews((prev) => [...prev, newView]);
+      const id = nanoid();
+      created = {
+        id,
+        name: `view_${views.length}`,
+        x: transform.pan.x,
+        y: transform.pan.y,
+        baseTableId: null,
+        joins: [],
+        columns: [],
+        conditions: [],
+        comment: "",
+        materialized: false,
+        color: defaultBlue,
+        locked: false,
+      };
+      setViews((prev) => [...prev, created]);
+      // MATERIALIZED add: the exact view the GUI committed, id included.
+      submitOp({ type: "addView", data: created });
     }
     if (addToHistory) {
       setUndoStack((prev) => [
@@ -48,21 +71,13 @@ export default function ViewsContextProvider({ children }) {
         {
           action: Action.ADD,
           element: ObjectType.VIEW,
-          data: data || { view: newView, index: views.length },
+          data: { view: created, index: data?.index ?? views.length },
           message: t("add_view"),
         },
       ]);
       setRedoStack([]);
     }
-    if (shouldEmit()) {
-      const created = data?.view ?? newView;
-      emitDelta({
-        target: "view",
-        action: "create",
-        entityId: created.id,
-        data: [created],
-      });
-    }
+    return created;
   };
 
   const deleteView = (id, addToHistory = true) => {
@@ -83,6 +98,7 @@ export default function ViewsContextProvider({ children }) {
       setRedoStack([]);
     }
     setViews((prev) => prev.filter((v) => v.id !== id));
+    submitOp({ type: "deleteView", id });
     if (
       selectedElement.element === ObjectType.VIEW &&
       selectedElement.id === id
@@ -94,40 +110,28 @@ export default function ViewsContextProvider({ children }) {
         open: false,
       }));
     }
-    if (shouldEmit()) {
-      emitDelta({
-        target: "view",
-        action: "delete",
-        entityId: id,
-        data: [id],
-      });
-    }
   };
 
   const updateView = (id, updatedValues) => {
     setViews((prev) =>
       prev.map((v) => (v.id === id ? { ...v, ...updatedValues } : v)),
     );
-    if (shouldEmit()) {
-      emitDelta({
-        target: "view",
-        action: "update",
-        entityId: id,
-        data: [id, updatedValues],
-      });
-    }
+    submitOp({ type: "updateView", id, updates: updatedValues });
   };
 
   return (
     <ViewsContext.Provider
-      value={{
-        views,
-        setViews,
-        addView,
-        updateView,
-        deleteView,
-        viewsCount: views.length,
-      }}
+      value={guardMutations(
+        {
+          views,
+          setViews,
+          addView,
+          updateView,
+          deleteView,
+          viewsCount: views.length,
+        },
+        MUTATIONS,
+      )}
     >
       {children}
     </ViewsContext.Provider>

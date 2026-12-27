@@ -27,6 +27,13 @@ import { databases } from "../../../data/databases";
 import { loadCache, saveCache } from "../../../utils/cache";
 import Migration from "./Migration";
 import { DB } from "../../../data/constants";
+import { submitDocument } from "../../../sync/ops";
+import { canEdit } from "../../../sync/editGuard";
+import { useSyncReadOnly } from "../../../sync/useSyncStatus";
+
+/** Areas and notes are index-addressed: their `id` IS their array index. */
+const reIndex = (items) =>
+  (items ?? []).map((item, index) => ({ ...item, id: index }));
 
 const LIMIT = 10;
 
@@ -34,12 +41,25 @@ export default function Versions({ open, title, setTitle }) {
   const { gistId, setGistId, version, setVersion } = useContext(IdContext);
   const { areas, setAreas } = useAreas();
   const { setLayout } = useLayout();
-  const { database, tables, relationships, setTables, setRelationships } =
-    useDiagram();
+  const {
+    database,
+    tables,
+    relationships,
+    setTables,
+    setRelationships,
+    setSqlHeader,
+  } = useDiagram();
   const { notes, setNotes } = useNotes();
   const { types, setTypes } = useTypes();
   const { enums, setEnums } = useEnums();
   const { views, setViews } = useViews();
+  /**
+   * Viewing a version SETS `layout.readOnly`, so the revision list must gate
+   * on the sync status alone: loading a version is a document swap, and a swap
+   * while out of sync would push a historical revision to the authoritative
+   * backend the moment the transport returns.
+   */
+  const syncReadOnly = useSyncReadOnly();
   const { transform } = useTransform();
   const { t, i18n } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
@@ -86,6 +106,7 @@ export default function Versions({ open, title, setTitle }) {
 
   const loadVersion = useCallback(
     async (sha) => {
+      if (!canEdit()) return;
       try {
         setLoadingVersion(sha);
         const version = await getVersion(gistId, sha);
@@ -98,21 +119,40 @@ export default function Versions({ open, title, setTitle }) {
 
         const content = version.data.files[VERSION_FILENAME].content;
         const parsedDiagram = JSON.parse(content);
+        const nextTables = parsedDiagram.tables ?? [];
+        const nextRelationships = parsedDiagram.relationships ?? [];
+        const nextAreas = reIndex(parsedDiagram.subjectAreas);
+        const nextNotes = reIndex(parsedDiagram.notes);
+        const nextViews = parsedDiagram.views ?? [];
+        const nextSqlHeader = parsedDiagram.sqlHeader ?? "";
+        const nextTypes = databases[database].hasTypes
+          ? parsedDiagram.types ?? []
+          : [];
+        const nextEnums = databases[database].hasEnums
+          ? parsedDiagram.enums ?? []
+          : [];
 
-        setTables(parsedDiagram.tables);
-        setRelationships(parsedDiagram.relationships);
-        setAreas(parsedDiagram.subjectAreas);
-        setNotes(parsedDiagram.notes);
-        setViews(parsedDiagram.views ?? []);
+        setTables(nextTables);
+        setRelationships(nextRelationships);
+        setAreas(nextAreas);
+        setNotes(nextNotes);
+        setViews(nextViews);
         setTitle(parsedDiagram.title);
-
-        if (databases[database].hasTypes) {
-          setTypes(parsedDiagram.types);
-        }
-
-        if (databases[database].hasEnums) {
-          setEnums(parsedDiagram.enums);
-        }
+        setSqlHeader(nextSqlHeader);
+        setTypes(nextTypes);
+        setEnums(nextEnums);
+        // A revision replaces the document: tell the authoritative backend.
+        submitDocument({
+          database,
+          tables: nextTables,
+          relationships: nextRelationships,
+          areas: nextAreas,
+          notes: nextNotes,
+          enums: nextEnums,
+          types: nextTypes,
+          views: nextViews,
+          sqlHeader: nextSqlHeader,
+        });
       } catch (e) {
         Toast.error(t("failed_to_load_diagram"));
       } finally {
@@ -133,6 +173,7 @@ export default function Versions({ open, title, setTitle }) {
       setEnums,
       setViews,
       setTitle,
+      setSqlHeader,
     ],
   );
 
@@ -291,8 +332,14 @@ export default function Versions({ open, title, setTitle }) {
             {versions.map((r) => (
               <Steps.Step
                 key={r.version}
-                onClick={() => loadVersion(r.version)}
-                className="group hover-1 first:!pt-2"
+                onClick={
+                  syncReadOnly ? undefined : () => loadVersion(r.version)
+                }
+                className={
+                  syncReadOnly
+                    ? "opacity-50 cursor-not-allowed first:!pt-2"
+                    : "group hover-1 first:!pt-2"
+                }
                 title={
                   <div className="flex justify-between items-center w-full">
                     <Tag>{r.version.substring(0, 7)}</Tag>

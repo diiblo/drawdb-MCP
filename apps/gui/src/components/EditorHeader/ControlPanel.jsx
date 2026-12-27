@@ -114,6 +114,7 @@ import { layoutEngines, runLayout } from "../../utils/layout";
 import { schemaQueries } from "../../utils/importFrom/schemaQuery";
 import { findAutoFKRelationships } from "../../utils/autoRelationships";
 import { deleteFromCache, STORAGE_KEY } from "../../utils/cache";
+import { submitDocument, submitDerivedCollection } from "../../sync/ops";
 import { DateTime } from "luxon";
 import ConfigureCustomTypes from "./ConfigureCustomTypes";
 import { useDiagramList } from "./Modal/Open/hooks/useDiagramList";
@@ -149,6 +150,7 @@ export default function ControlPanel({
   setStartWith,
   onBackToStart,
   onMoveToCloud,
+  aiAssistantConnected,
 }) {
   const { id: diagramId } = useParams();
 
@@ -251,6 +253,9 @@ export default function ControlPanel({
       if (a.element === ObjectType.RELATIONSHIP && a.action === Action.ADD) {
         const idsToDelete = new Set((a.relationships || []).map((r) => r.id));
         setRelationships((prev) => prev.filter((r) => !idsToDelete.has(r.id)));
+        submitDerivedCollection("relationships", (prev) =>
+          prev.filter((r) => !idsToDelete.has(r.id)),
+        );
         setRedoStack((prev) => [...prev, a]);
         return;
       }
@@ -316,7 +321,7 @@ export default function ControlPanel({
       } else if (a.element === ObjectType.NOTE) {
         addNote(a.data, false);
       } else if (a.element === ObjectType.AREA) {
-        addArea(a.data, false, a.index);
+        addArea(a.data, false);
       } else if (a.element === ObjectType.TYPE) {
         addType(a.data, false);
       } else if (a.element === ObjectType.ENUM) {
@@ -336,6 +341,13 @@ export default function ControlPanel({
           updateField(a.tid, a.fid, a.undo);
         } else if (a.component === "field_delete") {
           setRelationships((prev) => {
+            let temp = [...prev];
+            a.data.relationship.forEach((r) => {
+              temp.splice(r.id, 0, r);
+            });
+            return temp;
+          });
+          submitDerivedCollection("relationships", (prev) => {
             let temp = [...prev];
             a.data.relationship.forEach((r) => {
               temp.splice(r.id, 0, r);
@@ -433,6 +445,16 @@ export default function ControlPanel({
               return t;
             }),
           );
+          submitDerivedCollection("types", (prev) =>
+            prev.map((t, i) => {
+              if (i === a.tid) {
+                const temp = t.fields.slice();
+                temp.splice(a.fid, 0, a.data);
+                return { ...t, fields: temp };
+              }
+              return t;
+            }),
+          );
         } else if (a.component === "self") {
           updateType(a.tid, a.undo);
           if (a.updatedFields) {
@@ -467,6 +489,10 @@ export default function ControlPanel({
     if (a.bulk) {
       if (a.element === ObjectType.RELATIONSHIP && a.action === Action.ADD) {
         setRelationships((prev) => [...prev, ...(a.relationships || [])]);
+        submitDerivedCollection("relationships", (prev) => [
+          ...prev,
+          ...(a.relationships || []),
+        ]);
         setUndoStack((prev) => [...prev, a]);
         return;
       }
@@ -883,6 +909,7 @@ export default function ControlPanel({
       return;
     }
     setRelationships((prev) => [...prev, ...newRels]);
+    submitDerivedCollection("relationships", (prev) => [...prev, ...newRels]);
     setUndoStack((prev) => [
       ...prev,
       {
@@ -1017,7 +1044,7 @@ export default function ControlPanel({
           ...copiedArea,
           x: copiedArea.x + 20,
           y: copiedArea.y + 20,
-          id: nanoid(),
+          id: areas.length,
         });
         break;
       }
@@ -1118,7 +1145,7 @@ export default function ControlPanel({
           ...obj,
           x: obj.x + 20,
           y: obj.y + 20,
-          id: nanoid(),
+          id: areas.length,
         });
       } else if (v.validate(obj, noteSchema).valid) {
         addNote({
@@ -1200,7 +1227,18 @@ export default function ControlPanel({
     return recent;
   }, [cloud, local]);
 
-  const open = () => setModal(MODAL.OPEN);
+  // Document swap: blocked while the tab is read-only (see sync/editGuard.js).
+  const open = () => {
+    if (layout.readOnly) return;
+    setModal(MODAL.OPEN);
+  };
+  // In-tab "new": a synced tab must not open a second window (it would kick
+  // this one off the single remote-control socket). Templates/blank resets the
+  // editor and pushes the empty document to the backend.
+  const newDiagram = () => {
+    if (layout.readOnly) return;
+    navigate("/editor/templates/blank", { replace: true });
+  };
   const saveDiagramAs = () => setModal(MODAL.SAVEAS);
 
   const saveAsCopy = async (newTitle) => {
@@ -1280,14 +1318,13 @@ export default function ControlPanel({
   const menu = {
     file: {
       new: {
-        function: () => window.open("/editor/templates/blank", "_blank"),
-      },
-      new_window: {
-        function: () => window.open("/editor", "_blank"),
+        function: newDiagram,
+        disabled: layout.readOnly,
       },
       open: {
         function: open,
         shortcut: "Ctrl+O",
+        disabled: layout.readOnly,
       },
       open_recent: {
         children: [
@@ -1299,13 +1336,16 @@ export default function ControlPanel({
                     .setLocale(i18n.language)
                     .toRelative(),
                   function: () => {
+                    if (layout.readOnly) return;
                     navigate(`/editor/diagrams/${diagram.diagramId}`);
                   },
+                  disabled: layout.readOnly,
                 })),
                 { divider: true },
                 {
                   name: t("see_all"),
                   function: () => open(),
+                  disabled: layout.readOnly,
                 },
               ]
             : [
@@ -1385,11 +1425,13 @@ export default function ControlPanel({
             setUndoStack([]);
             setRedoStack([]);
             setGistId("");
+            submitDocument({ database });
             navigate("/editor/templates/blank", { replace: true });
           } catch {
             Toast.error(t("oops_smth_went_wrong"));
           }
         },
+        disabled: layout.readOnly,
       },
       import_from: {
         children: [
@@ -1815,6 +1857,7 @@ export default function ControlPanel({
           setViews([]);
           setUndoStack([]);
           setRedoStack([]);
+          submitDocument({ database, sqlHeader });
         },
         disabled: layout.readOnly,
       },
@@ -2504,6 +2547,18 @@ export default function ControlPanel({
                     {version.substring(0, 7)}
                   </Tag>
                 )}
+                {aiAssistantConnected !== null &&
+                  aiAssistantConnected !== undefined && (
+                    <Tag
+                      className="mt-1"
+                      color={aiAssistantConnected ? "green" : "red"}
+                      size="small"
+                    >
+                      {aiAssistantConnected
+                        ? t("mcp_connected_indicator")
+                        : t("mcp_disconnected_indicator")}
+                    </Tag>
+                  )}
               </div>
               {(showEditName || modal === MODAL.RENAME) && !layout.readOnly && (
                 <IconEdit />

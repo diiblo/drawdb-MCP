@@ -49,7 +49,7 @@ export default function ViewInfo({ data }) {
   const { t } = useTranslation();
   const { layout } = useLayout();
   const { database, tables, relationships } = useDiagram();
-  const { updateView, deleteView, setViews } = useViews();
+  const { updateView, deleteView } = useViews();
   const { setUndoStack, setRedoStack } = useUndoRedo();
   const { setSaveState } = useSaveState();
   const [editField, setEditField] = useState({});
@@ -243,11 +243,7 @@ export default function ViewInfo({ data }) {
         <SortableList
           items={data.joins}
           keyPrefix={`view-joins-${data.id}`}
-          onChange={(joins) =>
-            setViews((prev) =>
-              prev.map((v) => (v.id === data.id ? { ...v, joins } : v)),
-            )
-          }
+          onChange={(joins) => updateView(data.id, { joins })}
           afterChange={() => setSaveState(State.SAVING)}
           renderItem={(join) => (
             <ViewJoin
@@ -282,11 +278,7 @@ export default function ViewInfo({ data }) {
         <SortableList
           items={data.columns}
           keyPrefix={`view-${data.id}`}
-          onChange={(columns) =>
-            setViews((prev) =>
-              prev.map((v) => (v.id === data.id ? { ...v, columns } : v)),
-            )
-          }
+          onChange={(columns) => updateView(data.id, { columns })}
           afterChange={() => setSaveState(State.SAVING)}
           renderItem={(column) => (
             <ViewOutputColumn

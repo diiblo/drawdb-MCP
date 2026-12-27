@@ -167,6 +167,9 @@ importers:
       '@drawdb-mcp/diagram-core':
         specifier: workspace:*
         version: link:../../packages/diagram-core
+      '@drawdb-mcp/remote-control-contract':
+        specifier: workspace:*
+        version: link:../../packages/remote-control-contract
       '@drawdb/node-sql-parser':
         specifier: ^5.5.0
         version: 5.5.0
@@ -203,6 +206,21 @@ importers:
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.58.0)(react-dom@18.3.1)(react@18.3.1)
+      '@orpc-ws/client':
+        specifier: 0.12.0
+        version: 0.12.0(@orpc/client@1.14.12)(@orpc/contract@1.14.12)(@orpc/server@1.14.12)(react@18.3.1)
+      '@orpc-ws/react':
+        specifier: 0.12.0
+        version: 0.12.0(@orpc/client@1.14.12)(@orpc/contract@1.14.12)(@orpc/server@1.14.12)(react@18.3.1)
+      '@orpc/client':
+        specifier: 1.14.12
+        version: 1.14.12
+      '@orpc/contract':
+        specifier: 1.14.12
+        version: 1.14.12
+      '@orpc/server':
+        specifier: 1.14.12
+        version: 1.14.12
       '@vercel/analytics':
         specifier: ^1.2.2
         version: 1.6.1(react@18.3.1)
@@ -2190,6 +2208,38 @@ packages:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.5
     dev: true
+
+  /@orpc-ws/client@0.12.0(@orpc/client@1.14.12)(@orpc/contract@1.14.12)(@orpc/server@1.14.12)(react@18.3.1):
+    resolution: {integrity: sha512-MaeB9LCLzQl5+Lxk+H5WRASae+JWrLK2+skM4QYD8lSgBQ8UVNTuAOKvTJka8+IItRQgBpFJwDj0VCBPiJC+gA==}
+    engines: {node: ^20.19.0 || >=22.22.0}
+    peerDependencies:
+      '@orpc/client': 1.14.12
+      '@orpc/contract': 1.14.12
+      '@orpc/server': 1.14.12
+    dependencies:
+      '@orpc-ws/shared': 0.12.0
+      '@orpc/client': 1.14.12
+      '@orpc/contract': 1.14.12
+      '@orpc/server': 1.14.12
+      partysocket: 1.3.0(react@18.3.1)
+    transitivePeerDependencies:
+      - react
+    dev: false
+
+  /@orpc-ws/react@0.12.0(@orpc/client@1.14.12)(@orpc/contract@1.14.12)(@orpc/server@1.14.12)(react@18.3.1):
+    resolution: {integrity: sha512-cLbdDr6qpmSu5VC8BfHgKZ31xtK5s+BFrL66D0YFpfh+VfEAIdr4k0p+ptXAi7BI1IhT+414gjmhqo/FoDOBhg==}
+    peerDependencies:
+      '@orpc/client': 1.14.12
+      '@orpc/contract': 1.14.12
+      react: '>=18.0.0'
+    dependencies:
+      '@orpc-ws/client': 0.12.0(@orpc/client@1.14.12)(@orpc/contract@1.14.12)(@orpc/server@1.14.12)(react@18.3.1)
+      '@orpc/client': 1.14.12
+      '@orpc/contract': 1.14.12
+      react: 18.3.1
+    transitivePeerDependencies:
+      - '@orpc/server'
+    dev: false
 
   /@orpc-ws/server-nestjs@0.12.0(@nestjs/common@11.2.15)(@nestjs/core@11.2.15)(@orpc/client@1.14.12)(@orpc/contract@1.14.12)(@orpc/server@1.14.12)(reflect-metadata@0.2.2):
     resolution: {integrity: sha512-Q+EWGPUSy1Brm3z3VbjeR5sxt7jd6JZyAbzaMxGD+32Yc/jU9p/zgv8GGLGD+u0N8ST0HXz6ycaDm+rRboTC2g==}
@@ -6320,6 +6370,10 @@ packages:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
 
+  /event-target-polyfill@0.0.4:
+    resolution: {integrity: sha512-Gs6RLjzlLRdT8X9ZipJdIZI/Y6/HhRLyq9RdDlCsnpxr/+Nn6bU2EFGuC94GjxqhM+Nmij2Vcq98yoHrU8uNFQ==}
+    dev: false
+
   /eventemitter3@5.0.4:
     resolution: {integrity: sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw==}
     dev: true
@@ -8923,6 +8977,18 @@ packages:
 
   /parsimmon@1.18.1:
     resolution: {integrity: sha512-u7p959wLfGAhJpSDJVYXoyMCXWYwHia78HhRBWqk7AIbxdmlrfdp5wX0l3xv/iTSH5HvhN9K7o26hwwpgS5Nmw==}
+    dev: false
+
+  /partysocket@1.3.0(react@18.3.1):
+    resolution: {integrity: sha512-1zToNyolZFK/7nuAw/K2bZrNzFqaZyRoCEkS+9vG6WSC5ikrN6qWRe96q6ImU51uptz2r+dAwSkwhJVdQi4LiA==}
+    peerDependencies:
+      react: '>=17'
+    peerDependenciesMeta:
+      react:
+        optional: true
+    dependencies:
+      event-target-polyfill: 0.0.4
+      react: 18.3.1
     dev: false
 
   /passport-azure-ad-oauth2@0.0.4:

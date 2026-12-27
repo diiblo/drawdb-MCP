@@ -1,14 +1,47 @@
-import { createContext, useCallback, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Action, DB, ObjectType, defaultBlue } from "../data/constants";
-import { useTransform, useUndoRedo, useSelect, useCollab } from "../hooks";
+import { useTransform, useUndoRedo, useSelect } from "../hooks";
 import { Toast } from "@douyinfe/semi-ui";
 import { useTranslation } from "react-i18next";
 import { nanoid } from "nanoid";
 import { getRelationshipFields } from "../utils/utils";
 import { cascadePosition } from "../utils/rect";
+import { guardMutations } from "../sync/editGuard";
+import { submitOp } from "../sync/opQueue";
+import { submitDerivedCollection } from "../sync/ops";
+import { syncCommittedCollection } from "../sync/committedCollections";
 
 export const DiagramContext = createContext(null);
 export const DiagramActionsContext = createContext(null);
+
+/**
+ * Everything on this context that WRITES the document, gated by the read-only
+ * gate (../sync/editGuard.js). The raw setters are in the list because the
+ * document-level user paths — import, clear, open, version restore — go
+ * through them and nothing else.
+ */
+const MUTATIONS = [
+  "setTables",
+  "addTable",
+  "updateTable",
+  "updateTables",
+  "updateField",
+  "deleteField",
+  "deleteTable",
+  "setRelationships",
+  "addRelationship",
+  "deleteRelationship",
+  "updateRelationship",
+  "setDatabase",
+  "setSqlHeader",
+];
 
 export default function DiagramContextProvider({ children }) {
   const { t } = useTranslation();
@@ -19,41 +52,60 @@ export default function DiagramContextProvider({ children }) {
   const { transform } = useTransform();
   const { setUndoStack, setRedoStack } = useUndoRedo();
   const { selectedElement, setSelectedElement } = useSelect();
-  const { emitDelta, isApplyingRemoteRef } = useCollab();
 
-  const shouldEmit = () => !isApplyingRemoteRef?.current;
-
-  const setDatabase = useCallback(
-    (next) => {
-      setDatabaseRaw(next);
-      if (!isApplyingRemoteRef?.current) {
-        emitDelta({
-          target: "database",
-          action: "update",
-          entityId: "database",
-          data: [next],
-        });
-      }
-    },
-    [emitDelta, isApplyingRemoteRef],
+  // Keep the submit layer's view of these collections tied to what the editor
+  // actually committed - see sync/committedCollections.js.
+  useEffect(() => syncCommittedCollection("tables", tables), [tables]);
+  useEffect(
+    () => syncCommittedCollection("relationships", relationships),
+    [relationships],
   );
 
-  const setSqlHeader = useCallback(
-    (next) => {
-      setSqlHeaderRaw(next);
-      if (!isApplyingRemoteRef?.current) {
-        emitDelta({
-          target: "sqlHeader",
-          action: "update",
-          entityId: "sqlHeader",
-          data: [next],
-        });
-      }
-    },
-    [emitDelta, isApplyingRemoteRef],
-  );
+  const setDatabase = useCallback((next) => {
+    setDatabaseRaw(next);
+    submitOp({ type: "setDatabase", database: next });
+  }, []);
+
+  const setSqlHeader = useCallback((next) => {
+    setSqlHeaderRaw(next);
+    submitOp({ type: "setSqlHeader", sqlHeader: next });
+  }, []);
 
   const addTable = (data, addToHistory = true) => {
+    if (data) {
+      // TOLERANCE: a bare table (no `{ table, index }` shape) would splice
+      // `undefined` into the array and submit a malformed collection.
+      if (data.table == null) return undefined;
+      // UI-only: an undo/redo restore, paste or duplicate re-inserting a
+      // ready-made table at a recorded index. Not expressible as a core op.
+      setTables((prev) => {
+        const temp = prev.slice();
+        temp.splice(data.index ?? prev.length, 0, data.table);
+        return temp;
+      });
+      // ...so the backend gets the resulting ARRAY instead. DERIVED, so that
+      // several restores in one tick compose; never computed from inside the
+      // updater above.
+      submitDerivedCollection("tables", (prev) => {
+        const temp = prev.slice();
+        temp.splice(data.index ?? prev.length, 0, data.table);
+        return temp;
+      });
+      if (addToHistory) {
+        setUndoStack((prev) => [
+          ...prev,
+          {
+            data,
+            action: Action.ADD,
+            element: ObjectType.TABLE,
+            message: t("add_table"),
+          },
+        ]);
+        setRedoStack([]);
+      }
+      return data.table;
+    }
+
     const id = nanoid();
     const newTable = {
       id,
@@ -81,20 +133,12 @@ export default function DiagramContextProvider({ children }) {
       color: defaultBlue,
       collapsed: false,
     };
-    if (data) {
-      setTables((prev) => {
-        const temp = prev.slice();
-        temp.splice(data.index || tables.length, 0, data.table);
-        return temp;
-      });
-    } else {
-      setTables((prev) => [...prev, newTable]);
-    }
+    setTables((prev) => [...prev, newTable]);
     if (addToHistory) {
       setUndoStack((prev) => [
         ...prev,
         {
-          data: data || { table: newTable, index: tables.length - 1 },
+          data: { table: newTable, index: tables.length },
           action: Action.ADD,
           element: ObjectType.TABLE,
           message: t("add_table"),
@@ -102,15 +146,11 @@ export default function DiagramContextProvider({ children }) {
       ]);
       setRedoStack([]);
     }
-    if (shouldEmit()) {
-      const created = data?.table ?? newTable;
-      emitDelta({
-        target: "table",
-        action: "create",
-        entityId: created.id,
-        data: [created],
-      });
-    }
+    // MATERIALIZED add: the op carries the exact table the GUI just committed,
+    // so the backend appends that entity verbatim instead of minting its own
+    // ids, name and position.
+    submitOp({ type: "addTable", data: newTable });
+    return newTable;
   };
 
   const deleteTable = (id, addToHistory = true) => {
@@ -151,28 +191,15 @@ export default function DiagramContextProvider({ children }) {
         open: false,
       }));
     }
-    if (shouldEmit()) {
-      emitDelta({
-        target: "table",
-        action: "delete",
-        entityId: id,
-        data: [id],
-      });
-    }
+    // One op for both halves: the backend cascades the relationships itself.
+    submitOp({ type: "deleteTable", id });
   };
 
   const updateTable = (id, updatedValues) => {
     setTables((prev) =>
       prev.map((t) => (t.id === id ? { ...t, ...updatedValues } : t)),
     );
-    if (shouldEmit()) {
-      emitDelta({
-        target: "table",
-        action: "update",
-        entityId: id,
-        data: [id, updatedValues],
-      });
-    }
+    submitOp({ type: "updateTable", id, updates: updatedValues });
   };
 
   const updateTables = (updatesById) => {
@@ -181,16 +208,9 @@ export default function DiagramContextProvider({ children }) {
         updatesById.has(t.id) ? { ...t, ...updatesById.get(t.id) } : t,
       ),
     );
-    if (shouldEmit()) {
-      updatesById.forEach((updatedValues, id) => {
-        emitDelta({
-          target: "table",
-          action: "update",
-          entityId: id,
-          data: [id, updatedValues],
-        });
-      });
-    }
+    updatesById.forEach((updatedValues, id) => {
+      submitOp({ type: "updateTable", id, updates: updatedValues });
+    });
   };
 
   const updateField = (tid, fid, updatedValues) => {
@@ -207,14 +227,12 @@ export default function DiagramContextProvider({ children }) {
         return table;
       }),
     );
-    if (shouldEmit()) {
-      emitDelta({
-        target: "table",
-        action: "update",
-        entityId: tid,
-        data: [tid, fid, updatedValues],
-      });
-    }
+    submitOp({
+      type: "updateField",
+      tableId: tid,
+      fieldId: fid,
+      updates: updatedValues,
+    });
   };
 
   const deleteField = (field, tid, addToHistory = true) => {
@@ -253,12 +271,19 @@ export default function DiagramContextProvider({ children }) {
       setRedoStack([]);
     }
     setRelationships((prev) => prev.filter((e) => !referencesField(e)));
-    updateTable(tid, {
-      fields: fields.filter((e) => e.id !== field.id),
-    });
+    setTables((prev) =>
+      prev.map((t) =>
+        t.id === tid
+          ? { ...t, fields: t.fields.filter((e) => e.id !== field.id) }
+          : t,
+      ),
+    );
+    // One op for both halves: the backend cascades the relationships itself.
+    submitOp({ type: "deleteField", tableId: tid, fieldId: field.id });
   };
 
   const addRelationship = (data, addToHistory = true) => {
+    const created = data?.relationship ?? data;
     if (addToHistory) {
       setRelationships((prev) => {
         setUndoStack((prevUndo) => [
@@ -276,22 +301,30 @@ export default function DiagramContextProvider({ children }) {
         setRedoStack([]);
         return [...prev, data];
       });
+      submitOp({ type: "addRelationship", data: created });
     } else {
       setRelationships((prev) => {
         const temp = prev.slice();
-        temp.splice(data.index ?? temp.length, 0, data.relationship || data);
+        temp.splice(
+          data.index ?? data.id ?? temp.length,
+          0,
+          data.relationship || data,
+        );
+        return temp;
+      });
+      // Restore / paste re-inserting at a recorded index: the backend gets
+      // the resulting ARRAY instead. DERIVED so cascaded restores compose.
+      submitDerivedCollection("relationships", (prev) => {
+        const temp = prev.slice();
+        temp.splice(
+          data.index ?? data.id ?? temp.length,
+          0,
+          data.relationship || data,
+        );
         return temp;
       });
     }
-    if (shouldEmit()) {
-      const created = data?.relationship ?? data;
-      emitDelta({
-        target: "relationship",
-        action: "create",
-        entityId: created.id,
-        data: [created],
-      });
-    }
+    return created;
   };
 
   const deleteRelationship = (id, addToHistory = true) => {
@@ -314,14 +347,7 @@ export default function DiagramContextProvider({ children }) {
       setRedoStack([]);
     }
     setRelationships((prev) => prev.filter((e) => e.id !== id));
-    if (shouldEmit()) {
-      emitDelta({
-        target: "relationship",
-        action: "delete",
-        entityId: id,
-        data: [id],
-      });
-    }
+    submitOp({ type: "deleteRelationship", id });
     if (
       selectedElement.element === ObjectType.RELATIONSHIP &&
       selectedElement.id === id
@@ -339,14 +365,7 @@ export default function DiagramContextProvider({ children }) {
     setRelationships((prev) =>
       prev.map((t) => (t.id === id ? { ...t, ...updatedValues } : t)),
     );
-    if (shouldEmit()) {
-      emitDelta({
-        target: "relationship",
-        action: "update",
-        entityId: id,
-        data: [id, updatedValues],
-      });
-    }
+    submitOp({ type: "updateRelationship", id, updates: updatedValues });
   };
 
   const latestActionsRef = useRef(null);
@@ -365,18 +384,22 @@ export default function DiagramContextProvider({ children }) {
   };
 
   const actions = useMemo(
-    () => ({
-      ...Object.fromEntries(
-        Object.keys(latestActionsRef.current).map((name) => [
-          name,
-          (...args) => latestActionsRef.current[name](...args),
-        ]),
+    () =>
+      guardMutations(
+        {
+          ...Object.fromEntries(
+            Object.keys(latestActionsRef.current).map((name) => [
+              name,
+              (...args) => latestActionsRef.current[name](...args),
+            ]),
+          ),
+          setTables,
+          setRelationships,
+          setDatabase,
+          setSqlHeader,
+        },
+        MUTATIONS,
       ),
-      setTables,
-      setRelationships,
-      setDatabase,
-      setSqlHeader,
-    }),
     [setDatabase, setSqlHeader],
   );
 

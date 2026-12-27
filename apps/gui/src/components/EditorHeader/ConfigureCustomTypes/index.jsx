@@ -11,6 +11,7 @@ import {
   resolveType,
 } from "../../../utils/customTypes";
 import { useDiagram } from "../../../hooks";
+import { submitDerivedCollection } from "../../../sync/ops";
 
 const databaseFilterOptions = Object.values(DB)
   .filter((value) => value !== DB.GENERIC)
@@ -108,7 +109,7 @@ export default function ConfigureCustomTypes({ open, onClose }) {
 
     saveCustomTypes(newStored);
 
-    setTables((prev) =>
+    const rewriteFields = (prev) =>
       prev.map((table) => ({
         ...table,
         fields: table.fields.map((field) => {
@@ -121,8 +122,9 @@ export default function ConfigureCustomTypes({ open, onClose }) {
           }
           return { ...field };
         }),
-      })),
-    );
+      }));
+    setTables(rewriteFields);
+    submitDerivedCollection("tables", rewriteFields);
 
     Toast.success(t("saved"));
     onClose();

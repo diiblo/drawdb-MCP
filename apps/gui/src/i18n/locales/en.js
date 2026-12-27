@@ -459,6 +459,23 @@ const en = {
     diagram_not_found: "Diagram not found.",
     diagram_changed_in_another_tab:
       "This diagram was changed in another tab. Reload it before saving.",
+    diagram_sync_failed: "Diagram sync with the MCP backend failed",
+    diagram_handshake_failed:
+      "Couldn't sync this diagram with the MCP backend - editing stays paused until it succeeds. Reloading the page retries it.",
+    sync_connecting:
+      "Connecting to the MCP backend - editing is paused until the diagram is in sync.",
+    sync_disconnected:
+      "Disconnected from the MCP backend, reconnecting - editing is paused until the diagram is back in sync.",
+    sync_kicked:
+      "Connection taken over by another tab/window - editing is paused. Reload this page to take control.",
+    read_only_no_swap: "Read-only while disconnected - cannot switch diagrams",
+    mcp_connected: "MCP connected",
+    mcp_reconnected: "MCP reconnected",
+    mcp_disconnected: "MCP disconnected, reconnecting...",
+    mcp_kicked:
+      "MCP disconnected - connection taken over by another tab/window",
+    mcp_connected_indicator: "MCP connected",
+    mcp_disconnected_indicator: "MCP disconnected",
   },
 };
 
