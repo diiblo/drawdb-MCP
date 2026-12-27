@@ -54,9 +54,8 @@ export function resolveRemoteControlWsUrl() {
 }
 
 /**
- * Resolve the MCP HTTP endpoint URL (what AI assistants connect to, e.g. via
- * `claude mcp add --transport http drawdb-mcp <url>`), or null when it cannot
- * be known reliably.
+ * Resolve the MCP HTTP endpoint URL (the URL an MCP client connects to), or
+ * null when it cannot be known reliably.
  *
  * Resolution order:
  * 1. `VITE_MCP_URL` override.
