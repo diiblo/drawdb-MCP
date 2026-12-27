@@ -1,0 +1,24 @@
+drawdb-MCP
+Copyright (c) drawdb-MCP contributors
+
+This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+See the LICENSE file in the repository root for the full license text.
+
+Third-Party & Upstream Attributions
+-----------------------------------
+
+1. drawDB (upstream)
+   Repository: https://github.com/drawdb-io/drawdb
+   Copyright (c) drawDB contributors
+   License: GNU Affero General Public License v3.0 (AGPL-3.0)
+   The browser-based ERD editor, UI components, SQL/DBML importers and exporters,
+   and core frontend assets originate from drawDB.
+
+2. drawdb-mcp (reference MCP architecture)
+   Repository: https://github.com/anatoly-lab/drawdb-mcp
+   Copyright (c) 2025 Anatoly Tarnavsky
+   License: GNU Affero General Public License v3.0 (AGPL-3.0), with backend
+   portions originally released under the MIT License (preserved where applicable).
+   The target MCP architecture (docs/adr/0001-architecture.md) and the domain,
+   contract, backend, and synchronization modules ported during migration are
+   derived from and adapted after anatoly-lab/drawdb-mcp.

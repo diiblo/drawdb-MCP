@@ -54,9 +54,23 @@ Please follow these steps to have your contribution considered by the maintainer
 
 ### Git Commit Messages
 
-- Use the present tense (e.g. "Add Spanish locale" not "Added Spanish locale").
-- Use the imperative mood (e.g. "Move cursor to..." not "Moves cursor to...").
-- Reference issues and pull requests liberally after the first line.
+- Use short **Conventional Commits** in English, imperative mood:
+  - `feat(scope): add ...`
+  - `fix(scope): resolve ...`
+  - `docs: update ...`
+  - `chore(scope): ...`
+  - `refactor(scope): ...`
+  - `test(scope): ...`
+  - `build(scope): ...`
+  - `ci(scope): ...`
+- Keep each commit atomic and coherent. Never commit generated artifacts (`dist/`, `.turbo/`, `node_modules/`, `.tshy/`, `.tshy-build/`).
+- **No AI attribution in commits**: do not add `Co-Authored-By:` trailers naming an AI assistant, agent, or bot, and do not include `Generated with` or tool signature footers. This rule is enforced locally by `.husky/commit-msg` (`scripts/check-commit-msg.sh`) and in CI.
+- Reference issues and pull requests after the first line when relevant.
+
+### License & Attribution
+
+- This repository is licensed under **GNU AGPL-3.0** (`LICENSE`).
+- Preserve upstream **drawDB** copyright notices and credit the **drawdb-mcp** reference authors (`anatoly-lab/drawdb-mcp`) in `NOTICE` (and keep original license files/headers on derived modules).
 
 ### Style Guide
 
