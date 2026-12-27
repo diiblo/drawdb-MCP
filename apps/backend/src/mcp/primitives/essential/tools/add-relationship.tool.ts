@@ -19,6 +19,11 @@ export class AddRelationshipTool {
     name: "add_relationship",
     description:
       "Add a foreign key relationship between two tables in the diagram. Connects fields from different tables.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       name: z.string().describe("Relationship/foreign key name"),
       startTableId: z.string().describe("ID of the source table"),

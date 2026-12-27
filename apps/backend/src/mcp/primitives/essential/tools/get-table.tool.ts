@@ -15,6 +15,11 @@ export class GetTableTool {
     name: "get_table",
     description:
       "Get detailed information about a specific table by ID or name. Returns table structure, fields, indices, and metadata.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       tableId: z.string().optional().describe("Table ID to look up"),
       tableName: z.string().optional().describe("Table name to look up"),

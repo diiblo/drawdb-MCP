@@ -20,6 +20,11 @@ export class AddFieldTool {
     name: "add_field",
     description:
       "Add a new field to an existing table in the diagram. Use this to add columns after table creation.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       tableId: z.string().describe("ID of the table to add the field to"),
       name: z.string().describe("Field name"),

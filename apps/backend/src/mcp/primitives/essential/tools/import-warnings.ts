@@ -12,7 +12,7 @@
 // not resolve (`normalizeIds` in diagram-core), and it RESOLVES enums/types away
 // on a dialect that cannot model them (`resolveEnums`/`resolveTypes` — enums are
 // PostgreSQL-only in drawdb). So a tool that echoes the payload's counts reports
-// three relationships over a diagram holding one, to a caller — usually an AI —
+// three relationships over a diagram holding one, to a caller,
 // that has no way to look for itself. Both failures are SILENT otherwise: the
 // import succeeded, and an import that quietly lost every foreign key looks
 // exactly like one that had none.

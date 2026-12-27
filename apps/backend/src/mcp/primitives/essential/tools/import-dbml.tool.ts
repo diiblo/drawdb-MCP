@@ -24,6 +24,11 @@ export class ImportDBMLTool {
     name: "import_dbml",
     description:
       "Import a database schema from DBML (Database Markup Language) format. DBML is a simple, readable DSL for defining database schemas. This will parse the DBML and create tables, relationships, and enums in the diagram. Replaces the current diagram by default.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    },
     parameters: z.object({
       dbml: z
         .string()

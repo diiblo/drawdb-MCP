@@ -172,24 +172,26 @@ export function applyImportDiagramWithMeta(
     // Replace EVERY collection so nothing of the previous diagram leaks
     // through; a missing `database` falls back to the generic default.
     const database = imported.database ?? DB.GENERIC;
-    return {
-      state: {
-        ...state,
-        database,
-        tables: tables ?? [],
-        relationships: relationships ?? [],
-        // NOTE: area/note ids are taken AS-IS (the GUI calls the raw setter and
-        // never re-packs indices on import). A payload with gaps or duplicates
-        // stays that way until the next add/delete.
-        areas: areas ?? [],
-        notes: notes ?? [],
-        enums: resolveEnums(database, imported.enums, deps),
-        types: resolveTypes(database, imported.types, deps),
-        views: views ?? [],
-        sqlHeader: imported.sqlHeader ?? "",
-      },
-      result,
+    const next: DiagramState & { title?: string } = {
+      ...state,
+      database,
+      tables: tables ?? [],
+      relationships: relationships ?? [],
+      // NOTE: area/note ids are taken AS-IS (the GUI calls the raw setter and
+      // never re-packs indices on import). A payload with gaps or duplicates
+      // stays that way until the next add/delete.
+      areas: areas ?? [],
+      notes: notes ?? [],
+      enums: resolveEnums(database, imported.enums, deps),
+      types: resolveTypes(database, imported.types, deps),
+      views: views ?? [],
+      sqlHeader: imported.sqlHeader ?? "",
     };
+    // `title` is the GUI JSON export's diagram name. It is not one of the nine
+    // state keys, but the state schema is loose: keep it when the payload
+    // carries one so export_diagram -> import_diagram round-trips it.
+    if (imported.title !== undefined) next.title = imported.title;
+    return { state: next, result };
   }
 
   // Merge mode: only keys present in the payload are replaced.
@@ -201,6 +203,9 @@ export function applyImportDiagramWithMeta(
   if (notes !== undefined) next.notes = notes;
   if (views !== undefined) next.views = views;
   if (imported.sqlHeader !== undefined) next.sqlHeader = imported.sqlHeader;
+  if (imported.title !== undefined) {
+    (next as DiagramState & { title?: string }).title = imported.title;
+  }
   // The RESULT has to satisfy the resulting dialect, so an unsupported half is
   // emptied even when the payload said nothing about it: a merge that switches
   // to MySQL would otherwise leave the previous document's enums behind.

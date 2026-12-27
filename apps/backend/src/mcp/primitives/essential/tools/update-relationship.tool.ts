@@ -18,6 +18,11 @@ export class UpdateRelationshipTool {
     name: "update_relationship",
     description:
       "Update properties of an existing relationship/foreign key. Can modify name, cardinality, or constraints.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       relationshipId: z.string().describe("ID of the relationship to update"),
       name: z.string().optional().describe("New relationship name"),

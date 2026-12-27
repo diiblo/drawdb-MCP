@@ -18,6 +18,11 @@ export class DeleteTableTool {
     name: "delete_table",
     description:
       "Delete a table from the diagram. This will also remove any relationships connected to this table.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       tableId: z.string().describe("ID of the table to delete"),
     }),

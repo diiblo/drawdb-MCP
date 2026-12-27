@@ -14,7 +14,12 @@ export class ExportSQLTool {
   @Tool({
     name: "export_sql",
     description:
-      'Export the diagram as SQL DDL statements for the current database type. Returns CREATE TABLE, CREATE INDEX, ALTER TABLE, and other SQL statements. The SQL format is specific to the database type set in the diagram (MySQL, PostgreSQL, SQLite, MariaDB, MSSQL, OracleSQL); the "generic" database type returns an empty string.',
+      'Export the diagram as SQL DDL statements for the current database type. Returns CREATE TABLE, CREATE INDEX, ALTER TABLE, CREATE VIEW statements for the diagram views, with the sqlHeader prepended. The SQL format is specific to the database type set in the diagram (MySQL, PostgreSQL, SQLite, MariaDB, MSSQL, OracleSQL); the "generic" database type returns only the sqlHeader (if any).',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({}),
   })
   async exportSQL(input: any, context: Context) {
@@ -41,6 +46,7 @@ export class ExportSQLTool {
         message: `SQL exported successfully for ${diagram.database}`,
         sql,
         database: diagram.database,
+        viewCount: diagram.views?.length || 0,
       };
     } catch (error) {
       this.logger.error("Failed to export SQL", error);

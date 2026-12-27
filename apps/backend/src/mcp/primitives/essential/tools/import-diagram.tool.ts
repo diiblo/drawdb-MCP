@@ -21,7 +21,12 @@ export class ImportDiagramTool {
   @Tool({
     name: "import_diagram",
     description:
-      "Import a complete diagram from JSON. Replaces the current diagram with the provided one. Use this to load previously exported diagrams.",
+      "Import a complete diagram from JSON. Replaces the current diagram by default, or merges into it with clearCurrent=false. Accepts areas or subjectAreas, relationships or references, and preserves views, sqlHeader and title.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    },
     parameters: z.object({
       json: z
         .string()
@@ -122,6 +127,7 @@ export class ImportDiagramTool {
           areaCount: state.areas.length,
           enumCount: state.enums.length,
           typeCount: state.types.length,
+          viewCount: state.views.length,
         },
         ...(warnings.length > 0 ? { warnings } : {}),
       };

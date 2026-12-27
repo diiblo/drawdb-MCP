@@ -16,6 +16,11 @@ export class ExportDBMLTool {
     name: "export_dbml",
     description:
       "Export the diagram as DBML (Database Markup Language). DBML is a simple, readable format for defining database schemas that can be used for documentation and version control. The format is database-agnostic and human-readable.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({}),
   })
   async exportDBML(input: any, context: Context) {

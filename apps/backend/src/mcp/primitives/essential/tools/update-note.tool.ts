@@ -18,6 +18,11 @@ export class UpdateNoteTool {
     name: "update_note",
     description:
       "Update properties of an existing sticky note in the diagram. Can modify title, content, position, size, or color.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       noteId: z.string().describe("ID of the note to update"),
       title: z.string().optional().describe("New note title"),

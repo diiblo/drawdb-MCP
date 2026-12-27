@@ -18,6 +18,11 @@ export class DeleteTypeTool {
     name: "delete_type",
     description:
       "Delete a custom composite TYPE from the diagram. This will remove the type definition but may affect tables that reference it.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       typeId: z.string().describe("ID of the type to delete"),
     }),

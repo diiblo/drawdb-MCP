@@ -31,6 +31,11 @@ import { ExportSQLTool } from "./tools/export-sql.tool";
 import { ExportDBMLTool } from "./tools/export-dbml.tool";
 import { ImportDBMLTool } from "./tools/import-dbml.tool";
 import { SetDatabaseTool } from "./tools/set-database.tool";
+import { GetViewsTool } from "./tools/get-views.tool";
+import { AddViewTool } from "./tools/add-view.tool";
+import { UpdateViewTool } from "./tools/update-view.tool";
+import { DeleteViewTool } from "./tools/delete-view.tool";
+import { SetSqlHeaderTool } from "./tools/set-sql-header.tool";
 
 const MCP_PRIMITIVES = [
   AddTableTool,
@@ -62,6 +67,11 @@ const MCP_PRIMITIVES = [
   ExportDBMLTool,
   ImportDBMLTool,
   SetDatabaseTool,
+  GetViewsTool,
+  AddViewTool,
+  UpdateViewTool,
+  DeleteViewTool,
+  SetSqlHeaderTool,
 ];
 
 /**
@@ -117,3 +127,8 @@ export * from "./tools/export-sql.tool";
 export * from "./tools/export-dbml.tool";
 export * from "./tools/import-dbml.tool";
 export * from "./tools/set-database.tool";
+export * from "./tools/get-views.tool";
+export * from "./tools/add-view.tool";
+export * from "./tools/update-view.tool";
+export * from "./tools/delete-view.tool";
+export * from "./tools/set-sql-header.tool";

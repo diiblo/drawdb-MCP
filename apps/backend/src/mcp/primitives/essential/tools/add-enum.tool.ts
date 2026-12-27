@@ -18,6 +18,11 @@ export class AddEnumTool {
     name: "add_enum",
     description:
       "Add a new ENUM type to the diagram (PostgreSQL). ENUMs define a list of allowed values for a column, such as status types or categories.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       name: z
         .string()

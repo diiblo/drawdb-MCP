@@ -18,6 +18,11 @@ export class DeleteNoteTool {
     name: "delete_note",
     description:
       "Delete a sticky note from the diagram. This will remove the note annotation from the canvas.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       noteId: z.string().describe("ID of the note to delete"),
     }),

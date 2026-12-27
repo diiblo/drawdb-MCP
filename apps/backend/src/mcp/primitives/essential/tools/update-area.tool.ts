@@ -18,6 +18,11 @@ export class UpdateAreaTool {
     name: "update_area",
     description:
       "Update properties of an existing area in the diagram. Can modify name, position, color, or indices.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       areaId: z.string().describe("ID of the area to update"),
       name: z.string().optional().describe("New area name"),

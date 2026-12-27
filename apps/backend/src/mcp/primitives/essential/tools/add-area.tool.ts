@@ -18,6 +18,11 @@ export class AddAreaTool {
     name: "add_area",
     description:
       "Add a rectangular area to the diagram for grouping related tables. Use this to visually organize tables by domain or module.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       // Defaults are the ones diagram-core actually produces for a headless
       // caller (`applyAddArea` with `data: null` and the origin pan): the area

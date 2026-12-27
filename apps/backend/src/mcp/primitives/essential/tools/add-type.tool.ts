@@ -18,6 +18,11 @@ export class AddTypeTool {
     name: "add_type",
     description:
       "Add a new custom composite TYPE to the diagram (PostgreSQL). Custom types define structured data types with multiple fields, similar to structs or objects.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       name: z
         .string()

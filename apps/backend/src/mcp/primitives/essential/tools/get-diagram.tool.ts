@@ -14,6 +14,11 @@ export class GetDiagramTool {
     name: "get_diagram",
     description:
       "Get a high-level summary of the database diagram. Returns table names/IDs and counts only - use get_table for detailed table information.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({}),
   })
   async getDiagram(_input: any, context: Context) {
@@ -40,6 +45,7 @@ export class GetDiagramTool {
           noteCount: diagram.notes?.length || 0,
           enumCount: diagram.enums?.length || 0,
           typeCount: diagram.types?.length || 0,
+          viewCount: diagram.views?.length || 0,
           tables: diagram.tables?.map((t: any) => ({
             id: t.id,
             name: t.name,

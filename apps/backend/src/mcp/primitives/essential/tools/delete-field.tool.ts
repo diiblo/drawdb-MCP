@@ -18,6 +18,11 @@ export class DeleteFieldTool {
     name: "delete_field",
     description:
       "Delete a field from a table. This will also remove any relationships connected to this field.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       tableId: z.string().describe("ID of the table containing the field"),
       fieldId: z.string().describe("ID of the field to delete"),

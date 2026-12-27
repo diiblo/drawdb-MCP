@@ -18,6 +18,11 @@ export class AddNoteTool {
     name: "add_note",
     description:
       "Add a sticky note to the diagram for annotations, comments, or documentation. Useful for explaining design decisions.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       // Defaults are the ones diagram-core actually produces for a headless
       // caller (`applyAddNote` with `data: null` and the origin pan): x is the

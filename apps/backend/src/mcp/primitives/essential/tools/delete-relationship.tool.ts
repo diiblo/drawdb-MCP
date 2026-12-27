@@ -18,6 +18,11 @@ export class DeleteRelationshipTool {
     name: "delete_relationship",
     description:
       "Delete a relationship/foreign key from the diagram. Removes the connection between two tables.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       relationshipId: z.string().describe("ID of the relationship to delete"),
     }),

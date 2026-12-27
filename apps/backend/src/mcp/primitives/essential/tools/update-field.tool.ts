@@ -18,6 +18,11 @@ export class UpdateFieldTool {
     name: "update_field",
     description:
       "Update properties of an existing field in a table. Can modify name, type, constraints, or other attributes.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       tableId: z.string().describe("ID of the table containing the field"),
       fieldId: z.string().describe("ID of the field to update"),

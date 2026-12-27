@@ -20,6 +20,11 @@ export class AddTableTool {
     name: "add_table",
     description:
       "Add a new table to the database diagram. Creates a table with specified fields at given coordinates.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
     parameters: z.object({
       // A new table spawns at the canvas pan, and a backend with no viewport
       // pans to the origin — so (0, 0), not the GUI's current scroll position.
@@ -91,6 +96,10 @@ export class AddTableTool {
           ? input.fields.map((field: any) => ({
               ...field,
               id: nanoid(),
+              primary: field.primary ?? false,
+              unique: field.unique ?? false,
+              notNull: field.notNull ?? false,
+              increment: field.increment ?? false,
               default: field.default || "",
               check: field.check || "",
               comment: field.comment || "",

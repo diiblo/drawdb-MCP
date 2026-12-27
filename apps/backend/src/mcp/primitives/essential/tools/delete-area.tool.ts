@@ -18,6 +18,11 @@ export class DeleteAreaTool {
     name: "delete_area",
     description:
       "Delete a rectangular area from the diagram. Removes the area grouping but does not affect the tables within it.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       areaId: z.string().describe("ID of the area to delete"),
     }),

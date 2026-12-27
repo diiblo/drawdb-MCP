@@ -13,7 +13,12 @@ export class ExportDiagramTool {
   @Tool({
     name: "export_diagram",
     description:
-      "Export the complete diagram as JSON. Returns the full diagram structure that can be saved and later imported. Useful for persisting AI-created diagrams.",
+      "Export the complete diagram as JSON: database, tables, relationships, areas, notes, enums, types, views and sqlHeader. The result can be passed back to import_diagram unchanged.",
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       formatted: z
         .boolean()
@@ -64,6 +69,8 @@ export class ExportDiagramTool {
           areaCount: diagram.areas?.length || 0,
           enumCount: diagram.enums?.length || 0,
           typeCount: diagram.types?.length || 0,
+          viewCount: diagram.views?.length || 0,
+          hasSqlHeader: Boolean(diagram.sqlHeader?.trim()),
         },
       };
     } catch (error) {

@@ -18,6 +18,11 @@ export class DeleteEnumTool {
     name: "delete_enum",
     description:
       "Delete an ENUM type from the diagram. This will remove the enum definition but may affect tables that reference it.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     parameters: z.object({
       enumId: z.string().describe("ID of the enum to delete"),
     }),

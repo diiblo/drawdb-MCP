@@ -1,0 +1,58 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { Tool } from "@rekog/mcp-nest";
+import type { Context } from "@rekog/mcp-nest";
+import { z } from "zod";
+import { DrawDBClientService } from "@/drawdb";
+import { DiagramStateService } from "@/diagram-state";
+
+@Injectable()
+export class DeleteViewTool {
+  private readonly logger = new Logger(DeleteViewTool.name);
+
+  constructor(
+    private readonly diagramState: DiagramStateService,
+    private readonly drawdbClient: DrawDBClientService,
+  ) {}
+
+  @Tool({
+    name: "delete_view",
+    description:
+      "Delete a SQL view from the diagram. The base table and the joined tables are not affected.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
+    parameters: z.object({
+      viewId: z.string().describe("Id of the view to delete"),
+    }),
+  })
+  async deleteView(input: any, context: Context) {
+    try {
+      await context.reportProgress({ progress: 25, total: 100 });
+
+      await this.diagramState.apply({
+        type: "deleteView",
+        id: input.viewId,
+        addToHistory: true,
+      });
+      await this.drawdbClient.push("deleteView", {
+        id: input.viewId,
+        addToHistory: true,
+      });
+
+      await context.reportProgress({ progress: 100, total: 100 });
+
+      this.logger.log(`View ${input.viewId} deleted successfully`);
+
+      return {
+        success: true,
+        message: `View ${input.viewId} deleted successfully`,
+        viewId: input.viewId,
+      };
+    } catch (error) {
+      this.logger.error("Failed to delete view", error);
+      throw error;
+    }
+  }
+}

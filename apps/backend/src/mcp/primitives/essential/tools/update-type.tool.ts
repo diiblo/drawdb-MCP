@@ -20,6 +20,11 @@ export class UpdateTypeTool {
     name: "update_type",
     description:
       "Update properties of an existing custom composite TYPE. Can modify name, fields, or comment.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       typeId: z.string().describe("ID of the type to update"),
       name: z.string().optional().describe("New type name"),

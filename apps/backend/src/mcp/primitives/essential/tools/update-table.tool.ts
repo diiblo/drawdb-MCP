@@ -18,6 +18,11 @@ export class UpdateTableTool {
     name: "update_table",
     description:
       "Update properties of an existing table in the diagram. Can modify name, position, color, comment, or indices.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       tableId: z.string().describe("ID of the table to update"),
       name: z.string().optional().describe("New table name"),

@@ -18,6 +18,11 @@ export class UpdateEnumTool {
     name: "update_enum",
     description:
       "Update properties of an existing ENUM type. Can modify name or values list.",
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     parameters: z.object({
       enumId: z.string().describe("ID of the enum to update"),
       name: z.string().optional().describe("New enum type name"),
