@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "http-server": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "note": "DrawDB MCP server over Streamable HTTP - start with: pnpm backend:dev (or pnpm backend:start after build)"
+    }
+  }
+}
