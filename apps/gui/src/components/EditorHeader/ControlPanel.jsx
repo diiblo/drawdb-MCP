@@ -214,6 +214,8 @@ export default function ControlPanel({
     updateRelationship,
     database,
     sqlHeader,
+    setDatabase,
+    setSqlHeader,
   } = useDiagram();
   const { enums, setEnums, deleteEnum, addEnum, updateEnum } = useEnums();
   const { types, addType, deleteType, updateType, setTypes } = useTypes();
@@ -1237,7 +1239,24 @@ export default function ControlPanel({
   // editor and pushes the empty document to the backend.
   const newDiagram = () => {
     if (layout.readOnly) return;
-    navigate("/editor/templates/blank", { replace: true });
+    // Reset in place and push the empty document. Navigating to
+    // /editor/templates/blank remounts the editor, which drops the
+    // remote-control socket and re-runs the load/handshake cycle.
+    setDatabase(DB.GENERIC);
+    setTables([]);
+    setRelationships([]);
+    setAreas([]);
+    setNotes([]);
+    setEnums([]);
+    setTypes([]);
+    setViews([]);
+    setSqlHeader("");
+    setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
+    setUndoStack([]);
+    setRedoStack([]);
+    setTitle("Untitled diagram");
+    setGistId("");
+    submitDocument({ database: DB.GENERIC });
   };
   const saveDiagramAs = () => setModal(MODAL.SAVEAS);
 

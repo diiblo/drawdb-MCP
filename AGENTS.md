@@ -36,6 +36,7 @@ pnpm type-check
 pnpm test                # unit tests, all workspaces
 pnpm --filter gui test   # GUI Vitest only
 pnpm --filter backend test
+pnpm test:e2e            # e2e MCP + GUI sync (local stack, needs Playwright chromium)
 pnpm backend:stdio       # built stdio bridge (build backend first)
 docker compose up --build -d
 ```

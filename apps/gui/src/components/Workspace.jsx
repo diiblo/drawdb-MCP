@@ -200,6 +200,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         await extensions.cloudSave(buildCloudPayload(targetId), { isNew });
         if (isNew) {
           pendingNewIdRef.current = null;
+          loadedIdRef.current = targetId;
           navigate(`/editor/diagrams/${targetId}`, { replace: true });
         }
         setSaveState(State.SAVED);
@@ -239,6 +240,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           ...(databases[database].hasTypes && { types: types }),
         })
         .then(() => {
+          loadedIdRef.current = diagramId;
           navigate(`/editor/diagrams/${diagramId}`, { replace: true });
           loadedLastModifiedRef.current = lastModified;
           setSaveState(State.SAVED);
@@ -381,207 +383,66 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
     );
   };
 
-  const load = useCallback(async () => {
-    const previousLoadedId = loadedIdRef.current;
-    loadedIdRef.current = loadedDiagramId ?? null;
-
-    const fetchDiagram = async (id) => {
-      const localDiagram = await db.diagrams
-        .where("diagramId")
-        .equals(id)
-        .first();
-      if (localDiagram) return { diagram: localDiagram, source: "local" };
-
-      if (typeof cloudLoad === "function") {
-        const cloudDiagram = await cloudLoad(id);
-        if (cloudDiagram) return { diagram: cloudDiagram, source: "cloud" };
-      }
-      return { diagram: null, source: null };
-    };
-
-    /**
-     * Apply a stored row to the editor and tell the backend (DOC op). The
-     * setters run under `runUnguarded` because this is the editor's own load,
-     * not a user edit — at boot it runs while the read-only gate is shut.
-     */
-    const applyDiagramState = (diagram) => {
-      const dbType = coerceDatabase(diagram.database);
-      const { tables: nextTables, relationships: nextRelationships } =
-        normalizeDiagramIds({
-          tables: diagram.tables,
-          relationships: diagram.references,
-        });
-      const nextAreas = reIndex(diagram.areas);
-      const nextNotes = reIndex(diagram.notes);
-      const nextViews = diagram.views ?? [];
-      const nextSqlHeader = diagram.sqlHeader ?? "";
-      const nextEnums = diagram.enums ?? [];
-      const nextTypes = diagram.types ?? [];
-      loadedLastModifiedRef.current = diagram.lastModified;
-      applyLoaded(() => {
-        setDatabase(dbType);
-        setGistId(diagram.gistId);
-        setLoadedFromGistId(diagram.loadedFromGistId);
-        setTitle(diagram.name);
-        setTables(nextTables);
-        setRelationships(nextRelationships);
-        setAreas(nextAreas);
-        setNotes(nextNotes);
-        setTransform({ pan: diagram.pan, zoom: diagram.zoom });
-        setTypes(nextTypes);
-        setEnums(nextEnums);
-        setViews(nextViews);
-        setSqlHeader(nextSqlHeader);
-      });
-      submitDocument({
-        database: dbType,
-        tables: nextTables,
-        relationships: nextRelationships,
-        areas: nextAreas,
-        notes: nextNotes,
-        enums: nextEnums,
-        types: nextTypes,
-        views: nextViews,
-        sqlHeader: nextSqlHeader,
-      });
-    };
-
-    const resetEditorState = () => {
-      loadedLastModifiedRef.current = null;
-      applyLoaded(() => {
-        setDatabase(DB.GENERIC);
-        setTables([]);
-        setRelationships([]);
-        setAreas([]);
-        setNotes([]);
-        setTypes([]);
-        setEnums([]);
-        setViews([]);
-        setSqlHeader("");
-        setUndoStack([]);
-        setRedoStack([]);
-        setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
-        setTitle("Untitled diagram");
-        setGistId("");
-        setLoadedFromGistId("");
-        setLayout((prev) => ({ ...prev, readOnly: false }));
-        setDiagramSource(null);
-      });
-      submitDocument({ database: DB.GENERIC });
-    };
-
-    const loadLatestDiagram = async () => {
-      let diagram;
-      try {
-        diagram = await db.diagrams.orderBy("lastModified").last();
-      } catch (error) {
-        console.log(error);
+  const load = useCallback(
+    async (force = false) => {
+      const previousLoadedId = loadedIdRef.current;
+      // `loadLatestDiagram` / `loadTemplate` navigate to the diagram route after
+      // applying the document; that route change re-runs this effect with the id
+      // we just loaded. Returning early keeps the second pass from re-reading the
+      // stale IndexedDB row and re-submitting it (which raced MCP pushes / the
+      // handshake adoption). Explicit callers that must re-read pass `force`.
+      if (
+        !force &&
+        loadedDiagramId &&
+        loadedDiagramId === loadedIdRef.current
+      ) {
         return;
       }
-      if (!diagram) {
-        if (selectedDb === "") setShowSelectDbModal(true);
-        return;
-      }
-      setDiagramSource("local");
-      applyDiagramState(diagram);
-      navigate(`/editor/diagrams/${diagram.diagramId}`, { replace: true });
-    };
+      loadedIdRef.current = loadedDiagramId ?? null;
 
-    const loadDiagram = async (id) => {
-      const { diagram, source } = await fetchDiagram(id);
-      if (!diagram) return;
+      const fetchDiagram = async (id) => {
+        const localDiagram = await db.diagrams
+          .where("diagramId")
+          .equals(id)
+          .first();
+        if (localDiagram) return { diagram: localDiagram, source: "local" };
 
-      setDiagramSource(source);
-      if (source === "local") {
-        setLayout((prev) => ({ ...prev, readOnly: false }));
-      } else if (typeof diagram.canWrite === "boolean") {
-        setLayout((prev) => ({ ...prev, readOnly: !diagram.canWrite }));
-      }
-      applyDiagramState(diagram);
-      setUndoStack([]);
-      setRedoStack([]);
-    };
+        if (typeof cloudLoad === "function") {
+          const cloudDiagram = await cloudLoad(id);
+          if (cloudDiagram) return { diagram: cloudDiagram, source: "cloud" };
+        }
+        return { diagram: null, source: null };
+      };
 
-    const loadTemplate = async (id) => {
-      const template = await db.templates
-        .where("templateId")
-        .equals(id)
-        .first();
-      if (!template) {
-        if (previousLoadedId !== loadedIdRef.current) resetEditorState();
-        if (selectedDb === "") setShowSelectDbModal(true);
-        return;
-      }
-      const dbType = coerceDatabase(template.database);
-      const { tables: nextTables, relationships: nextRelationships } =
-        normalizeDiagramIds({
-          tables: template.tables,
-          relationships: template.relationships,
-        });
-      const nextAreas = reIndex(template.subjectAreas);
-      const nextNotes = reIndex(template.notes);
-      const nextViews = template.views ?? [];
-      const nextSqlHeader = template.sqlHeader ?? "";
-      const nextEnums = template.enums ?? [];
-      const nextTypes = template.types ?? [];
-      setDiagramSource(null);
-      applyLoaded(() => {
-        setDatabase(dbType);
-        setTitle(template.title);
-        setTables(nextTables);
-        setRelationships(nextRelationships);
-        setAreas(nextAreas);
-        setNotes(nextNotes);
-        setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
-        setUndoStack([]);
-        setRedoStack([]);
-        setTypes(nextTypes);
-        setEnums(nextEnums);
-        setViews(nextViews);
-        setSqlHeader(nextSqlHeader);
-      });
-      submitDocument({
-        database: dbType,
-        tables: nextTables,
-        relationships: nextRelationships,
-        areas: nextAreas,
-        notes: nextNotes,
-        enums: nextEnums,
-        types: nextTypes,
-        views: nextViews,
-        sqlHeader: nextSqlHeader,
-      });
-    };
-
-    const loadFromGist = async (shareId, diagramId = null) => {
-      try {
-        const { data } = await get(shareId);
-        const parsed = JSON.parse(data.files[SHARE_FILENAME].content);
-        const dbType = coerceDatabase(parsed.database);
+      /**
+       * Apply a stored row to the editor and tell the backend (DOC op). The
+       * setters run under `runUnguarded` because this is the editor's own load,
+       * not a user edit — at boot it runs while the read-only gate is shut.
+       */
+      const applyDiagramState = (diagram) => {
+        const dbType = coerceDatabase(diagram.database);
         const { tables: nextTables, relationships: nextRelationships } =
           normalizeDiagramIds({
-            tables: parsed.tables,
-            relationships: parsed.relationships,
+            tables: diagram.tables,
+            relationships: diagram.references,
           });
-        const nextAreas = reIndex(parsed.subjectAreas);
-        const nextNotes = reIndex(parsed.notes);
-        const nextViews = parsed.views ?? [];
-        const nextSqlHeader = parsed.sqlHeader ?? "";
-        const nextEnums = parsed.enums ?? [];
-        const nextTypes = parsed.types ?? [];
+        const nextAreas = reIndex(diagram.areas);
+        const nextNotes = reIndex(diagram.notes);
+        const nextViews = diagram.views ?? [];
+        const nextSqlHeader = diagram.sqlHeader ?? "";
+        const nextEnums = diagram.enums ?? [];
+        const nextTypes = diagram.types ?? [];
+        loadedLastModifiedRef.current = diagram.lastModified;
         applyLoaded(() => {
-          setDiagramSource(null);
-          setUndoStack([]);
-          setRedoStack([]);
-          setGistId(shareId);
-          setLoadedFromGistId(shareId);
           setDatabase(dbType);
-          setTitle(parsed.title);
+          setGistId(diagram.gistId);
+          setLoadedFromGistId(diagram.loadedFromGistId);
+          setTitle(diagram.name);
           setTables(nextTables);
           setRelationships(nextRelationships);
-          setNotes(nextNotes);
           setAreas(nextAreas);
-          setTransform(parsed.transform);
+          setNotes(nextNotes);
+          setTransform({ pan: diagram.pan, zoom: diagram.zoom });
           setTypes(nextTypes);
           setEnums(nextEnums);
           setViews(nextViews);
@@ -598,72 +459,229 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           views: nextViews,
           sqlHeader: nextSqlHeader,
         });
-        if (parsed.customTypes) mergeCustomTypes(parsed.customTypes);
-        if (diagramId) {
-          navigate(`/editor/diagrams/${diagramId}`, { replace: true });
+      };
+
+      const resetEditorState = () => {
+        loadedLastModifiedRef.current = null;
+        applyLoaded(() => {
+          setDatabase(DB.GENERIC);
+          setTables([]);
+          setRelationships([]);
+          setAreas([]);
+          setNotes([]);
+          setTypes([]);
+          setEnums([]);
+          setViews([]);
+          setSqlHeader("");
+          setUndoStack([]);
+          setRedoStack([]);
+          setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
+          setTitle("Untitled diagram");
+          setGistId("");
+          setLoadedFromGistId("");
+          setLayout((prev) => ({ ...prev, readOnly: false }));
+          setDiagramSource(null);
+        });
+        submitDocument({ database: DB.GENERIC });
+      };
+
+      const loadLatestDiagram = async () => {
+        let diagram;
+        try {
+          diagram = await db.diagrams.orderBy("lastModified").last();
+        } catch (error) {
+          console.log(error);
+          return;
         }
-      } catch (e) {
-        console.log(e);
-        setSaveState(State.FAILED_TO_LOAD);
-      }
-    };
+        if (!diagram) {
+          if (selectedDb === "") setShowSelectDbModal(true);
+          return;
+        }
+        setDiagramSource("local");
+        loadedIdRef.current = diagram.diagramId;
+        applyDiagramState(diagram);
+        navigate(`/editor/diagrams/${diagram.diagramId}`, { replace: true });
+      };
 
-    const shareId = searchParams.get("shareId");
-    if (shareId) {
-      const existingDiagram = await db.diagrams.get({
-        loadedFromGistId: shareId,
-      });
-      loadedLastModifiedRef.current = existingDiagram?.lastModified ?? null;
-      await loadFromGist(shareId, existingDiagram?.diagramId || null);
-      return;
-    }
+      const loadDiagram = async (id) => {
+        const { diagram, source } = await fetchDiagram(id);
+        if (!diagram) return;
 
-    if (!loadedDiagramId) {
-      if (cloudOnly) {
-        if (previousLoadedId != null) resetEditorState();
-        if (selectedDb === "") setShowSelectDbModal(true);
+        setDiagramSource(source);
+        if (source === "local") {
+          setLayout((prev) => ({ ...prev, readOnly: false }));
+        } else if (typeof diagram.canWrite === "boolean") {
+          setLayout((prev) => ({ ...prev, readOnly: !diagram.canWrite }));
+        }
+        applyDiagramState(diagram);
+        setUndoStack([]);
+        setRedoStack([]);
+      };
+
+      const loadTemplate = async (id) => {
+        const template = await db.templates
+          .where("templateId")
+          .equals(id)
+          .first();
+        if (!template) {
+          if (previousLoadedId !== loadedIdRef.current) resetEditorState();
+          if (selectedDb === "") setShowSelectDbModal(true);
+          return;
+        }
+        const dbType = coerceDatabase(template.database);
+        const { tables: nextTables, relationships: nextRelationships } =
+          normalizeDiagramIds({
+            tables: template.tables,
+            relationships: template.relationships,
+          });
+        const nextAreas = reIndex(template.subjectAreas);
+        const nextNotes = reIndex(template.notes);
+        const nextViews = template.views ?? [];
+        const nextSqlHeader = template.sqlHeader ?? "";
+        const nextEnums = template.enums ?? [];
+        const nextTypes = template.types ?? [];
+        setDiagramSource(null);
+        applyLoaded(() => {
+          setDatabase(dbType);
+          setTitle(template.title);
+          setTables(nextTables);
+          setRelationships(nextRelationships);
+          setAreas(nextAreas);
+          setNotes(nextNotes);
+          setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
+          setUndoStack([]);
+          setRedoStack([]);
+          setTypes(nextTypes);
+          setEnums(nextEnums);
+          setViews(nextViews);
+          setSqlHeader(nextSqlHeader);
+        });
+        submitDocument({
+          database: dbType,
+          tables: nextTables,
+          relationships: nextRelationships,
+          areas: nextAreas,
+          notes: nextNotes,
+          enums: nextEnums,
+          types: nextTypes,
+          views: nextViews,
+          sqlHeader: nextSqlHeader,
+        });
+      };
+
+      const loadFromGist = async (shareId, diagramId = null) => {
+        try {
+          const { data } = await get(shareId);
+          const parsed = JSON.parse(data.files[SHARE_FILENAME].content);
+          const dbType = coerceDatabase(parsed.database);
+          const { tables: nextTables, relationships: nextRelationships } =
+            normalizeDiagramIds({
+              tables: parsed.tables,
+              relationships: parsed.relationships,
+            });
+          const nextAreas = reIndex(parsed.subjectAreas);
+          const nextNotes = reIndex(parsed.notes);
+          const nextViews = parsed.views ?? [];
+          const nextSqlHeader = parsed.sqlHeader ?? "";
+          const nextEnums = parsed.enums ?? [];
+          const nextTypes = parsed.types ?? [];
+          applyLoaded(() => {
+            setDiagramSource(null);
+            setUndoStack([]);
+            setRedoStack([]);
+            setGistId(shareId);
+            setLoadedFromGistId(shareId);
+            setDatabase(dbType);
+            setTitle(parsed.title);
+            setTables(nextTables);
+            setRelationships(nextRelationships);
+            setNotes(nextNotes);
+            setAreas(nextAreas);
+            setTransform(parsed.transform);
+            setTypes(nextTypes);
+            setEnums(nextEnums);
+            setViews(nextViews);
+            setSqlHeader(nextSqlHeader);
+          });
+          submitDocument({
+            database: dbType,
+            tables: nextTables,
+            relationships: nextRelationships,
+            areas: nextAreas,
+            notes: nextNotes,
+            enums: nextEnums,
+            types: nextTypes,
+            views: nextViews,
+            sqlHeader: nextSqlHeader,
+          });
+          if (parsed.customTypes) mergeCustomTypes(parsed.customTypes);
+          if (diagramId) {
+            navigate(`/editor/diagrams/${diagramId}`, { replace: true });
+          }
+        } catch (e) {
+          console.log(e);
+          setSaveState(State.FAILED_TO_LOAD);
+        }
+      };
+
+      const shareId = searchParams.get("shareId");
+      if (shareId) {
+        const existingDiagram = await db.diagrams.get({
+          loadedFromGistId: shareId,
+        });
+        loadedLastModifiedRef.current = existingDiagram?.lastModified ?? null;
+        await loadFromGist(shareId, existingDiagram?.diagramId || null);
         return;
       }
-      await loadLatestDiagram();
-      return;
-    }
 
-    if (isDiagram && loadedDiagramId) {
-      await loadDiagram(loadedDiagramId);
-      return;
-    }
+      if (!loadedDiagramId) {
+        if (cloudOnly) {
+          if (previousLoadedId != null) resetEditorState();
+          if (selectedDb === "") setShowSelectDbModal(true);
+          return;
+        }
+        await loadLatestDiagram();
+        return;
+      }
 
-    if (isTemplate && loadedDiagramId) {
-      await loadTemplate(loadedDiagramId);
-      return;
-    }
-  }, [
-    cloudLoad,
-    setTransform,
-    setRedoStack,
-    setUndoStack,
-    setRelationships,
-    setTables,
-    setAreas,
-    setNotes,
-    setTypes,
-    setDatabase,
-    setEnums,
-    setViews,
-    setSqlHeader,
-    selectedDb,
-    setSaveState,
-    setLayout,
-    searchParams,
-    navigate,
-    isDiagram,
-    isTemplate,
-    loadedDiagramId,
-    cloudOnly,
-  ]);
+      if (isDiagram && loadedDiagramId) {
+        await loadDiagram(loadedDiagramId);
+        return;
+      }
+
+      if (isTemplate && loadedDiagramId) {
+        await loadTemplate(loadedDiagramId);
+        return;
+      }
+    },
+    [
+      cloudLoad,
+      setTransform,
+      setRedoStack,
+      setUndoStack,
+      setRelationships,
+      setTables,
+      setAreas,
+      setNotes,
+      setTypes,
+      setDatabase,
+      setEnums,
+      setViews,
+      setSqlHeader,
+      selectedDb,
+      setSaveState,
+      setLayout,
+      searchParams,
+      navigate,
+      isDiagram,
+      isTemplate,
+      loadedDiagramId,
+      cloudOnly,
+    ],
+  );
 
   const returnToCurrentDiagram = async () => {
-    await load();
+    await load(true);
     setLayout((prev) => ({ ...prev, readOnly: false }));
     setVersion(null);
   };

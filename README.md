@@ -88,6 +88,7 @@ pnpm lint           # ESLint on all workspaces
 pnpm type-check     # TypeScript checks + package builds
 pnpm test           # unit tests (workspaces)
 pnpm --filter gui test   # GUI tests only (Vitest)
+pnpm test:e2e        # MCP + GUI sync e2e on a local stack (Jest + Playwright)
 ```
 
 ### Configuration
