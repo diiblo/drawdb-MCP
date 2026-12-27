@@ -7,23 +7,41 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
 *.local
+
+# Turborepo
+.turbo/
+
+# tshy dual-build artifacts
+.tshy/
+.tshy-build/
+packages/*/src/package.json
 
 # Local agent tool caches
 .codegraph/
 .umem/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-.env

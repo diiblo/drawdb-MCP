@@ -1,64 +1,57 @@
 <div align="center">
-    <img width="64" alt="drawDB logo" src="./src/assets/icon-dark.png">
-    <h1>drawDB</h1>
+    <img width="64" alt="drawDB logo" src="./apps/gui/src/assets/icon-dark.png">
+    <h1>drawDB-MCP</h1>
 </div>
 
-<h3 align="center">Free, simple, and intuitive database schema editor and SQL generator.</h3>
-
-<div align="center" style="margin-bottom:12px;">
-    <a href="https://drawdb.app/" style="display: flex; align-items: center;">
-        <img src="https://img.shields.io/badge/Start%20building-grey" alt="drawDB"/>
-    </a>
-    <a href="https://discord.gg/BrjZgNrmR6" style="display: flex; align-items: center;">
-        <img src="https://img.shields.io/discord/1196658537208758412.svg?label=Join%20the%20Discord&logo=discord" alt="Discord"/>
-    </a>
-    <a href="https://x.com/drawDB_" style="display: flex; align-items: center;">
-        <img src="https://img.shields.io/badge/Follow%20us%20on%20X-blue?logo=X" alt="Follow us on X"/>
-    </a>
-</div>
+<h3 align="center">Free, simple, and intuitive database schema editor and SQL generator with multi-agent MCP support.</h3>
 
 <h3 align="center"><img width="700" style="border-radius:5px;" alt="drawDB screenshot demo" src="drawdb.png"></h3>
 
-DrawDB is a robust and user-friendly database entity relationship diagram (ERD) editor right in your browser. Build diagrams with a few clicks, export and import SQL scripts, generate migrations, customize your editor, and more without creating an account. See the full set of features on [here](https://drawdb.app/).
+DrawDB-MCP is a pnpm + Turborepo monorepo extending the drawDB browser ERD editor with a multi-agent MCP architecture. Build diagrams in the browser, export and import SQL and DBML scripts, manage SQL views and migrations, and synchronize diagram state across MCP clients.
+
+## Workspace Layout
+
+- `apps/gui` — Browser-based ERD editor (React 18 + Vite 8 + Dexie)
+- `packages/*` — Shared domain state, codecs, and remote-control contracts
+- `docs/` — Architecture Decision Records (`docs/adr/`) and analysis documents
 
 ## Getting Started
+
+### Prerequisites
+
+- Node.js `^20.19.0` or `>=22.22.0`
+- pnpm `8.15.0`
 
 ### Local Development
 
 ```bash
-git clone https://github.com/drawdb-io/drawdb
-cd drawdb
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-### Build
+To run only the GUI:
 
 ```bash
-git clone https://github.com/drawdb-io/drawdb
-cd drawdb
-npm install
-npm run build
+pnpm gui:dev
 ```
 
-### Docker Build
+### Build & Lint
 
 ```bash
-docker build -t drawdb .
-docker run -p 3000:80 drawdb
+pnpm build
+pnpm lint
 ```
 
-If you want to enable sharing, set up the [server](https://github.com/drawdb-io/drawdb-server) and environment variables according to `.env.sample`. This is optional unless you need to share files.
+### Configuration
 
-With the Docker image, pass the server URL when starting the container. No rebuild is needed:
-
-```bash
-docker run -p 3000:80 -e VITE_BACKEND_URL=https://your-drawdb-server.example.com ghcr.io/drawdb-io/drawdb:latest
-```
+Copy `.env.example` to `apps/gui/.env` for GUI variables (Vite loads `.env` from `apps/gui/`) and adjust the variables you need.
 
 ## Contributing
 
-Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to contribute to this project.
+Please see [CONTRIBUTING.md](CONTRIBUTING.md) for commit conventions, code style, and pull request guidelines.
 
-## Support
-- Join discussions: [Discord](https://discord.gg/BrjZgNrmR6)
+## License & Attribution
+
+Licensed under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)).
+
+See [NOTICE](NOTICE) for upstream **drawDB** and **anatoly-lab/drawdb-mcp** attributions.

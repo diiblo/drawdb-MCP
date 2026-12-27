@@ -1,0 +1,17 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+build
+coverage
+
+# Caches
+.turbo
+.vite
+*.tsbuildinfo
+
+# Lockfiles & local tool caches
+pnpm-lock.yaml
+.codegraph
+.umem
