@@ -8,6 +8,7 @@ import {
   isAuthorizedHeader,
   isOriginAllowed,
 } from "./http/origin-policy";
+import { runStdioBridge } from "./stdio-bridge";
 
 /**
  * Guards WebSocket upgrades on `/remote-control` with the same rules as the
@@ -41,6 +42,13 @@ function guardWebSocketUpgrades(server: Server): void {
 
 async function bootstrap() {
   const options = parseCliArgs();
+
+  // Stdio mode: a stdio MCP server that relays to the HTTP backend. Nothing
+  // may be written to stdout in this mode (it is the protocol channel).
+  if (options.stdio) {
+    await runStdioBridge({ url: options.url });
+    return;
+  }
 
   // Set environment variables from CLI options
   process.env.PORT = options.port.toString();

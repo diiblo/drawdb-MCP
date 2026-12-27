@@ -15,6 +15,7 @@
     "start:dev:http": "nest start --watch --entryFile main-http",
     "start:debug:http": "nest start --debug --watch --entryFile main-http",
     "start:prod:http": "node dist/main-http",
+    "start:stdio": "node dist/main-http --stdio",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" \"vitest.config.ts\" --fix",
     "type-check": "tsc --noEmit",
     "test": "vitest run",

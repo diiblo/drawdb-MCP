@@ -14,6 +14,7 @@
     "gui:dev": "turbo run dev --filter=gui",
     "backend:dev": "turbo run dev --filter=backend",
     "backend:start": "pnpm --filter backend start:prod:http",
+    "backend:stdio": "pnpm --filter backend start:stdio",
     "backend:inspector": "pnpm --filter backend inspector:http",
     "prepare": "husky"
   },
