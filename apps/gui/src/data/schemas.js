@@ -21,6 +21,7 @@ export const tableSchema = {
           unique: { type: "boolean" },
           notNull: { type: "boolean" },
           increment: { type: "boolean" },
+          unsigned: { type: "boolean" },
           comment: { type: "string" },
           size: { type: ["string", "number"] },
           values: { type: "array", items: { type: "string" } },

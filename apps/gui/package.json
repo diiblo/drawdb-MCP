@@ -20,6 +20,7 @@
     "@douyinfe/semi-icons": "^2.77.1",
     "@douyinfe/semi-illustrations": "^2.77.1",
     "@douyinfe/semi-ui": "^2.77.1",
+    "@drawdb-mcp/diagram-core": "workspace:*",
     "@drawdb/node-sql-parser": "^5.5.0",
     "@lexical/code": "^0.12.5",
     "@lexical/html": "^0.12.5",
