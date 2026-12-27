@@ -1,0 +1,22 @@
+services:
+  drawdb:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: drawdb-mcp:local
+    container_name: drawdb-mcp
+    ports:
+      - "8080:80" # GUI + WebSocket (/remote-control proxied through nginx)
+      - "3000:3000" # Direct MCP HTTP endpoint (/mcp) and /health
+    environment:
+      # Backend listens on 0.0.0.0:3000 inside the container.
+      - NODE_ENV=production
+      # Set when the GUI is opened from a host other than localhost/127.0.0.1:
+      # - ALLOWED_ORIGINS=http://example.com:8080,https://example.com
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped

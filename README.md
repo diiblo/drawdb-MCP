@@ -46,6 +46,27 @@ pnpm lint
 
 Copy `.env.example` to `apps/gui/.env` for GUI variables (Vite loads `.env` from `apps/gui/`) and adjust the variables you need.
 
+### Docker
+
+Build the image and start the all-in-one container (GUI + MCP backend):
+
+```bash
+docker compose up --build -d
+```
+
+- GUI: http://localhost:8080
+- MCP endpoint (Streamable HTTP): http://localhost:3000/mcp
+- Health check: http://localhost:3000/health (also proxied on http://localhost:8080/health)
+
+The GUI connects to the backend through nginx on the same origin (`/remote-control` WebSocket, `/mcp`). To use the prebuilt image:
+
+```bash
+docker pull ghcr.io/diiblo/drawdb-mcp:latest
+docker run --name drawdb-mcp -p 8080:80 -p 3000:3000 --restart unless-stopped ghcr.io/diiblo/drawdb-mcp:latest
+```
+
+When the GUI is opened from a host other than `localhost` / `127.0.0.1`, add its origin to `ALLOWED_ORIGINS` (comma-separated, e.g. `ALLOWED_ORIGINS=http://my-host:8080`). Stop the stack with `docker compose down`.
+
 ## Contributing
 
 Please see [CONTRIBUTING.md](CONTRIBUTING.md) for commit conventions, code style, and pull request guidelines.
