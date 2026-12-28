@@ -164,9 +164,22 @@ export const defaultAreaHeight = 200;
 // them. The GUI re-exports these and keeps the rest of its canvas metrics
 // (`tableWidth`, `gridSize`, ...) to itself.
 
+export const databaseDisplayNames: Readonly<Record<DatabaseId, string>> = {
+  [DB.MYSQL]: "MySQL",
+  [DB.POSTGRES]: "PostgreSQL",
+  [DB.MSSQL]: "MSSQL",
+  [DB.SQLITE]: "SQLite",
+  [DB.MARIADB]: "MariaDB",
+  [DB.ORACLESQL]: "Oracle SQL",
+  [DB.GENERIC]: "Generic",
+};
+
 export const tableHeaderHeight = 50;
 export const tableFieldHeight = 36;
 export const tableColorStripHeight = 7;
+export const tableWidth = 220;
+export const minTableWidth = 180;
+export const maxTableWidth = 480;
 
 export const ObjectType = {
   NONE: 0,

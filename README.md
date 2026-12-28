@@ -19,7 +19,7 @@ This project began as a fork of [drawDB](https://github.com/drawdb-io/drawdb) an
 
 **The backend owns the diagram.** MCP tools read and write the authoritative state directly, so every tool works whether or not a browser is open. When a GUI is connected it acts as a synced view: the backend pushes each committed change to it, and edits made in the editor are submitted back. A tab that reconnects adopts whatever the backend holds.
 
-- `apps/backend` — NestJS server: authoritative diagram state, 34 MCP tools over Streamable HTTP, stdio bridge, remote-control WebSocket, CLI.
+- `apps/backend` — NestJS server: authoritative diagram state, 41 MCP tools over Streamable HTTP, stdio bridge, remote-control WebSocket, CLI.
 - `apps/gui` — React 18 + Vite 8 + Dexie editor; standalone by default, synced view when remote control is enabled.
 - `packages/diagram-core` — framework-free domain layer: schemas, state reducer, datatype tables, SQL/DBML codecs.
 - `packages/remote-control-contract` — typed ORPC contract shared by both directions of the WebSocket.
@@ -119,20 +119,20 @@ If `MCP_AUTH_TOKEN` is set, send `Authorization: Bearer <token>` on MCP requests
 
 ## MCP Tools
 
-34 tools, all acting on the backend's active document:
+41 tools, all acting on the backend's active document:
 
-| Group             | Tools                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------- |
-| Tables            | `add_table`, `get_table`, `update_table`, `delete_table`                            |
-| Fields            | `add_field`, `update_field`, `delete_field`                                         |
-| Relationships     | `add_relationship`, `update_relationship`, `delete_relationship`                    |
-| Areas             | `add_area`, `update_area`, `delete_area`                                            |
-| Notes             | `add_note`, `update_note`, `delete_note`                                            |
-| Enums             | `add_enum`, `update_enum`, `delete_enum`                                            |
-| Types             | `add_type`, `update_type`, `delete_type`                                            |
-| Views             | `get_views`, `add_view`, `update_view`, `delete_view`                               |
-| Diagram           | `get_diagram`, `import_diagram`, `export_diagram`, `set_database`, `set_sql_header` |
-| Imports / exports | `export_sql`, `export_dbml`, `import_dbml`                                          |
+| Group             | Tools                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Tables            | `add_table`, `get_table`, `update_table`, `delete_table`                                                               |
+| Fields            | `add_field`, `update_field`, `delete_field`                                                                            |
+| Relationships     | `add_relationship`, `update_relationship`, `delete_relationship`, `auto_relationships`                                 |
+| Areas             | `add_area`, `update_area`, `delete_area`                                                                               |
+| Notes             | `add_note`, `update_note`, `delete_note`                                                                               |
+| Enums             | `add_enum`, `update_enum`, `delete_enum`                                                                               |
+| Types             | `add_type`, `update_type`, `delete_type`                                                                               |
+| Views             | `get_views`, `add_view`, `update_view`, `delete_view`                                                                  |
+| Diagram & layout  | `get_diagram`, `import_diagram`, `export_diagram`, `set_database`, `set_sql_header`, `auto_layout`, `validate_diagram` |
+| Imports / exports | `export_sql`, `import_sql`, `export_migration`, `export_dbml`, `import_dbml`, `export_mermaid`, `export_documentation` |
 
 Tools carry MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`). Results are JSON text; failures return structured MCP errors.
 

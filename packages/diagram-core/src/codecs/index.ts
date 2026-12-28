@@ -9,3 +9,5 @@
 export * from "./types.js";
 export * from "./sql/index.js";
 export * from "./dbml/index.js";
+export * from "./mermaid.js";
+export * from "./documentation.js";

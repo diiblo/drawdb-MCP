@@ -65,7 +65,15 @@ ${body}`
     : body;
 }
 
-export { buildViewSQL, viewStatements, appendViews } from "./views.js";
+export {
+  buildViewSQL,
+  viewStatements,
+  appendViews,
+  resolveViewColumns,
+  type ResolvedViewColumn,
+} from "./views.js";
+export * from "./import/index.js";
+export * from "./schema-query/index.js";
 export { toMariaDB } from "./mariadb.js";
 export { toMSSQL } from "./mssql.js";
 export { toMySQL } from "./mysql.js";

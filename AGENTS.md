@@ -8,7 +8,7 @@ drawdb-MCP is a pnpm + Turborepo monorepo:
 
 - `apps/backend` — NestJS MCP server. Owns the authoritative diagram state
   (9 keys: `database`, `tables`, `relationships`, `areas`, `notes`, `enums`,
-  `types`, `views`, `sqlHeader`), exposes 34 MCP tools over Streamable HTTP
+  `types`, `views`, `sqlHeader`), exposes 41 MCP tools over Streamable HTTP
   (`/mcp`, alias `/`) and a stdio bridge (`--stdio`, stateless relay), plus
   `/health` and the `/remote-control` ORPC WebSocket for the GUI.
 - `apps/gui` — React 18 + Vite 8 + Dexie editor. Standalone by default;

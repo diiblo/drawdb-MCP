@@ -114,7 +114,7 @@ describe("MCP tools over HTTP (short e2e)", () => {
   it("lists the full tool set", async () => {
     const tools = await listTools();
     const names = tools.map((tool) => tool.name).sort();
-    expect(names).toHaveLength(34);
+    expect(names).toHaveLength(41);
     for (const expected of [
       "add_table",
       "add_field",
@@ -125,6 +125,13 @@ describe("MCP tools over HTTP (short e2e)", () => {
       "export_sql",
       "export_dbml",
       "import_dbml",
+      "import_sql",
+      "export_migration",
+      "export_mermaid",
+      "export_documentation",
+      "validate_diagram",
+      "auto_layout",
+      "auto_relationships",
       "export_diagram",
       "import_diagram",
       "add_area",
@@ -323,5 +330,62 @@ describe("MCP tools over HTTP (short e2e)", () => {
     expect(
       expectSuccess(await callTool("get_views"), "get_views").viewCount,
     ).toBe(1);
+  });
+
+  it("supports import_sql, auto_relationships, auto_layout, validate_diagram, and extra exports", async () => {
+    const imported = expectSuccess(
+      await callTool("import_sql", {
+        sourceDatabase: "postgresql",
+        clearCurrent: true,
+        sql: `
+          CREATE TABLE users (id SERIAL PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE);
+          CREATE TABLE orders (id SERIAL PRIMARY KEY, user_id INT NOT NULL);
+        `,
+      }),
+      "import_sql",
+    );
+    expect(imported.imported).toMatchObject({ tableCount: 2 });
+
+    const baseline = expectSuccess(
+      await callTool("export_diagram", { formatted: false }),
+      "export_diagram baseline",
+    );
+
+    const rels = expectSuccess(
+      await callTool("auto_relationships"),
+      "auto_relationships",
+    );
+    expect(rels.addedCount).toBe(1);
+
+    const arranged = expectSuccess(
+      await callTool("auto_layout"),
+      "auto_layout",
+    );
+    expect(arranged.success).toBe(true);
+
+    const validation = expectSuccess(
+      await callTool("validate_diagram"),
+      "validate_diagram",
+    );
+    expect(validation.valid).toBe(true);
+
+    const mermaid = expectSuccess(
+      await callTool("export_mermaid"),
+      "export_mermaid",
+    );
+    expect(String(mermaid.mermaid)).toContain("erDiagram");
+
+    const doc = expectSuccess(
+      await callTool("export_documentation", { title: "E2E Schema" }),
+      "export_documentation",
+    );
+    expect(String(doc.markdown)).toContain("# E2E Schema documentation");
+
+    const migration = expectSuccess(
+      await callTool("export_migration", { from: String(baseline.json) }),
+      "export_migration",
+    );
+    expect(Number(migration.changeCount)).toBeGreaterThan(0);
+    expect(String(migration.up)).toContain("FOREIGN KEY");
   });
 });

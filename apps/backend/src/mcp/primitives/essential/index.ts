@@ -36,6 +36,13 @@ import { AddViewTool } from "./tools/add-view.tool";
 import { UpdateViewTool } from "./tools/update-view.tool";
 import { DeleteViewTool } from "./tools/delete-view.tool";
 import { SetSqlHeaderTool } from "./tools/set-sql-header.tool";
+import { ImportSQLTool } from "./tools/import-sql.tool";
+import { ExportMigrationTool } from "./tools/export-migration.tool";
+import { ExportMermaidTool } from "./tools/export-mermaid.tool";
+import { ExportDocumentationTool } from "./tools/export-documentation.tool";
+import { ValidateDiagramTool } from "./tools/validate-diagram.tool";
+import { AutoLayoutTool } from "./tools/auto-layout.tool";
+import { AutoRelationshipsTool } from "./tools/auto-relationships.tool";
 
 const MCP_PRIMITIVES = [
   AddTableTool,
@@ -72,6 +79,13 @@ const MCP_PRIMITIVES = [
   UpdateViewTool,
   DeleteViewTool,
   SetSqlHeaderTool,
+  ImportSQLTool,
+  ExportMigrationTool,
+  ExportMermaidTool,
+  ExportDocumentationTool,
+  ValidateDiagramTool,
+  AutoLayoutTool,
+  AutoRelationshipsTool,
 ];
 
 /**
@@ -132,3 +146,10 @@ export * from "./tools/add-view.tool";
 export * from "./tools/update-view.tool";
 export * from "./tools/delete-view.tool";
 export * from "./tools/set-sql-header.tool";
+export * from "./tools/import-sql.tool";
+export * from "./tools/export-migration.tool";
+export * from "./tools/export-mermaid.tool";
+export * from "./tools/export-documentation.tool";
+export * from "./tools/validate-diagram.tool";
+export * from "./tools/auto-layout.tool";
+export * from "./tools/auto-relationships.tool";

@@ -85,6 +85,57 @@ export function buildViewSQL(
   if (conditions.length) lines.push(`WHERE ${conditions.join("\n  ")}`);
   return lines.join("\n");
 }
+
+export interface ResolvedViewColumn {
+  id: string | number | undefined;
+  name: string;
+  type: string;
+  size?: number | string | undefined;
+  source: string;
+}
+
+/** Resolve the output columns of a view from its selected columns or scope tables. */
+export function resolveViewColumns(
+  view: View,
+  tables: CodecTable[] = [],
+): ResolvedViewColumn[] {
+  if (!view.baseTableId) return [];
+
+  const scopeIds = [
+    view.baseTableId,
+    ...(view.joins ?? []).map((j) => j.tableId).filter(Boolean),
+  ];
+  const byId = new Map(tables.map((t) => [t.id, t]));
+  const selected = view.columns ?? [];
+
+  if (selected.length === 0) {
+    return scopeIds.flatMap((id) => {
+      const table = byId.get(id ?? undefined);
+      if (!table) return [];
+      return table.fields.map((field) => ({
+        id: `${table.id}:${field.id}`,
+        name: field.name,
+        type: field.type,
+        size: field.size,
+        source: `${table.name}.${field.name}`,
+      }));
+    });
+  }
+
+  return selected.flatMap((column): ResolvedViewColumn[] => {
+    const found = lookup(tables, column.tableId, column.fieldId);
+    if (!found) return [];
+    return [
+      {
+        id: column.id,
+        name: column.alias?.trim() || found.field.name,
+        type: found.field.type,
+        size: found.field.size,
+        source: `${found.table.name}.${found.field.name}`,
+      },
+    ];
+  });
+}
 export function viewStatements(
   views: View[] | undefined,
   tables: CodecTable[],
