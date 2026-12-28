@@ -98,7 +98,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
   const pendingSaveRef = useRef(null);
-  const [selectedDb, setSelectedDb] = useState("");
+  const selectedDbRef = useRef("");
   const [startWith, setStartWith] = useState(null);
   const [documentLoaded, setDocumentLoaded] = useState(false);
 
@@ -487,7 +487,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
       applyDiagramState(diagram);
       loadedIdRef.current = diagram.diagramId;
       setDiagramSource(cloudOnly ? "cloud" : "local");
-      setSelectedDb(database);
+      selectedDbRef.current = database;
       setUndoStack([]);
       setRedoStack([]);
       setVersion("");
@@ -571,7 +571,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           return;
         }
         if (!diagram) {
-          if (selectedDb === "") setShowSelectDbModal(true);
+          if (selectedDbRef.current === "") setShowSelectDbModal(true);
           return;
         }
         setDiagramSource("local");
@@ -602,8 +602,8 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           .first();
         if (!template) {
           if (previousLoadedId !== loadedIdRef.current) resetEditorState();
-          if (selectedDb === "" || id === "blank") {
-            setSelectedDb("");
+          if (selectedDbRef.current === "" || id === "blank") {
+            selectedDbRef.current = "";
             setShowSelectDbModal(true);
           }
           return;
@@ -717,7 +717,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
       if (!loadedDiagramId) {
         if (cloudOnly) {
           if (previousLoadedId != null) resetEditorState();
-          if (selectedDb === "") setShowSelectDbModal(true);
+          if (selectedDbRef.current === "") setShowSelectDbModal(true);
           return;
         }
         await loadLatestDiagram();
@@ -749,7 +749,6 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
       setEnums,
       setViews,
       setSqlHeader,
-      selectedDb,
       setSaveState,
       setLayout,
       searchParams,
@@ -985,7 +984,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         onStart={(database, option) => {
           if (!newRequested && loadedDiagramId && loadedDiagramId !== "blank") {
             if (layout.readOnly) return;
-            setSelectedDb(database);
+            selectedDbRef.current = database;
             setDatabase(database);
             setShowSelectDbModal(false);
             if (option.modal) setStartWith(option);

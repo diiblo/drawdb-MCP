@@ -402,6 +402,37 @@ describe("Remote-control synchronization with the GUI", () => {
     }
   });
 
+  it("keeps database picker closed after creating a diagram from /editor/templates/blank", async () => {
+    const { browser, page } = await attachToKeeper();
+    try {
+      await page.goto(`${getGuiUrl()}/editor/templates/blank`, {
+        waitUntil: "domcontentloaded",
+      });
+      await waitForWsConnected(page);
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor({ state: "visible", timeout: UI_TIMEOUT_MS });
+
+      await dialog.getByText("PostgreSQL", { exact: true }).click();
+      await dialog
+        .getByRole("button", { name: "Continue", exact: true })
+        .click();
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      await dialog.waitFor({ state: "hidden", timeout: UI_TIMEOUT_MS });
+
+      await page.waitForURL(/\/editor\/diagrams\//, {
+        timeout: UI_TIMEOUT_MS,
+      });
+      await sleep(300);
+      expect(await page.getByRole("dialog").count()).toBe(0);
+      await pollUntil(async () => {
+        const summary = await getSummary();
+        return summary.database === "postgresql";
+      }, "backend to receive postgresql diagram");
+    } finally {
+      await detachFromKeeper(browser);
+    }
+  });
+
   it("serializes concurrent writes on index-addressed ids", async () => {
     const areaCount = 5;
     const areaResults = (await Promise.all(
