@@ -24,6 +24,7 @@ interface ToolResult {
 }
 
 interface DiagramSummary {
+  database: string;
   tableCount: number;
   relationshipCount: number;
   areaCount: number;
@@ -276,8 +277,19 @@ describe("Remote-control synchronization with the GUI", () => {
     }
   });
 
-  it("swaps the document on File > New without leaking old state", async () => {
+  it("creates distinct diagrams with the chosen dialect and preserves the previous document", async () => {
     const { browser, page } = await attachToKeeper();
+    const readSaved = () =>
+      page.evaluate(`(async () => {
+      const { db } = await import('/src/data/db.js');
+      return db.diagrams.toArray();
+    })()`) as Promise<
+        Array<{
+          diagramId: string;
+          database: string;
+          tables: Array<{ name: string }>;
+        }>
+      >;
     try {
       await ensureGuiReady(page);
       await addTableViaMcp("before_new");
@@ -285,22 +297,95 @@ describe("Remote-control synchronization with the GUI", () => {
         .getByText("before_new", { exact: true })
         .first()
         .waitFor({ state: "visible", timeout: UI_TIMEOUT_MS });
+      const originalId = page.url().split("/").pop();
+      const originalCount = (await readSaved()).length;
+
+      for (const [label, dialect] of [
+        ["PostgreSQL", "postgresql"],
+        ["SQLite", "sqlite"],
+      ]) {
+        const previousUrl = page.url();
+        await page.getByText("File", { exact: true }).first().click();
+        await page.getByRole("menuitem", { name: /^New/ }).first().click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText(label, { exact: true }).click();
+        if (dialect === "postgresql") {
+          await addTableViaMcp("during_picker");
+          expect(await dialog.isVisible()).toBe(true);
+          expect(page.url()).toBe(previousUrl);
+        }
+        await dialog
+          .getByRole("button", { name: "Continue", exact: true })
+          .click();
+        await dialog
+          .getByRole("button", { name: "Create", exact: true })
+          .click();
+        await dialog.waitFor({ state: "hidden", timeout: UI_TIMEOUT_MS });
+        await pollUntil(async () => {
+          const summary = await getSummary();
+          return summary.database === dialect && summary.tableCount === 0;
+        }, "empty document with selected dialect");
+        expect(page.url()).not.toBe(previousUrl);
+        const id = page.url().split("/").pop();
+        expect(
+          (await readSaved()).find((row) => row.diagramId === id),
+        ).toMatchObject({ database: dialect, tables: [] });
+        await reloadAndEnsureReady(page);
+        expect((await getSummary()).database).toBe(dialect);
+      }
+      const saved = await readSaved();
+      expect(saved).toHaveLength(originalCount + 2);
+      expect(
+        saved
+          .find((row) => row.diagramId === originalId)
+          ?.tables.map((table) => table.name),
+      ).toEqual(expect.arrayContaining(["before_new", "during_picker"]));
+    } finally {
+      await detachFromKeeper(browser);
+    }
+  });
+
+  it("creates a template diagram via File > New and allows closing after Back from import", async () => {
+    const { browser, page } = await attachToKeeper();
+    try {
+      await ensureGuiReady(page);
+      const previousUrl = page.url();
 
       await page.getByText("File", { exact: true }).first().click();
       await page.getByRole("menuitem", { name: /^New/ }).first().click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText("Generic", { exact: true }).click();
+      await dialog
+        .getByRole("button", { name: "Continue", exact: true })
+        .click();
+      await dialog.getByText("From a template", { exact: true }).click();
+      await dialog.getByRole("button", { name: "Next", exact: true }).click();
+      await dialog.getByText("Blog database schema", { exact: true }).click();
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      await dialog.waitFor({ state: "hidden", timeout: UI_TIMEOUT_MS });
 
-      await page
-        .getByText("Tables (0)")
-        .first()
-        .waitFor({ state: "visible", timeout: UI_TIMEOUT_MS });
-      await pollUntil(
-        async () => (await getSummary()).tableCount === 0,
-        "backend to report 0 tables after File > New",
-      );
-      await ensureGuiReady(page);
-      expect(await page.getByText("before_new", { exact: true }).count()).toBe(
-        0,
-      );
+      await pollUntil(async () => {
+        const summary = await getSummary();
+        return (
+          summary.database === "generic" &&
+          summary.tableCount === 5 &&
+          summary.relationshipCount === 5
+        );
+      }, "backend to sync template diagram");
+      expect(page.url()).not.toBe(previousUrl);
+
+      await page.getByText("File", { exact: true }).first().click();
+      await page.getByRole("menuitem", { name: /^New/ }).first().click();
+      await dialog.getByText("PostgreSQL", { exact: true }).click();
+      await dialog
+        .getByRole("button", { name: "Continue", exact: true })
+        .click();
+      await dialog.getByText("Import from SQL", { exact: true }).click();
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      await dialog.getByRole("button", { name: "Back", exact: true }).click();
+      const dbDialog = page.getByRole("dialog", { name: "Choose a database" });
+      await dbDialog.getByRole("button", { name: "Close" }).click();
+      await dbDialog.waitFor({ state: "hidden", timeout: UI_TIMEOUT_MS });
     } finally {
       await detachFromKeeper(browser);
     }
