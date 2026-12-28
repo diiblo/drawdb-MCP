@@ -96,7 +96,7 @@ pnpm test:e2e        # MCP + GUI sync e2e on a local stack (Jest + Playwright)
 Copy [.env.example](.env.example) and set only what you need:
 
 - GUI variables go in `apps/gui/.env` (Vite loads `.env` from `apps/gui/`): `VITE_REMOTE_CONTROL_ENABLED`, `VITE_REMOTE_CONTROL_WS`, `VITE_MCP_URL`, optional sharing URLs.
-- Backend variables go in `.env` at the repo root (or `apps/backend/.env`): `HOST`, `PORT`, `ALLOWED_ORIGINS`, optional `MCP_AUTH_TOKEN`, `DRAWDB_MCP_URL`, `MCP_SERVER_NAME`, `MCP_SERVER_VERSION`, `LOG_LEVEL`.
+- Backend variables go in `.env` at the repo root (or `apps/backend/.env`): `HOST`, `PORT`, `ALLOWED_ORIGINS`, optional `MCP_AUTH_TOKEN`, `DIAGRAM_STATE_FILE`, `DRAWDB_MCP_URL`, `MCP_SERVER_NAME`, `MCP_SERVER_VERSION`, `LOG_LEVEL`.
 
 `.env.example` is the single reference for every variable. Remote-control defaults and behavior are detailed in [docs/REMOTE_CONTROL.md](docs/REMOTE_CONTROL.md).
 
@@ -143,7 +143,7 @@ One active working document lives in the backend memory (all 9 keys: `database`,
 - One GUI tab is connected at a time; a new connection replaces the previous one (status `kicked`).
 - On load, the backend `adopted` its state or asks the GUI to `pull` its document.
 - While connecting or disconnected, the GUI is read-only and blocks document swaps; the floor is described in [docs/REMOTE_CONTROL.md](docs/REMOTE_CONTROL.md).
-- The memory store is lost when the backend restarts; the next handshake re-adopts the GUI document (or a diagram created by an agent since).
+- The memory store is used by default and loses state when the backend restarts (the next handshake re-adopts the GUI document). Set `DIAGRAM_STATE_FILE` to persist the snapshot atomically to disk as JSON and restore it on startup.
 
 ## Contributing
 

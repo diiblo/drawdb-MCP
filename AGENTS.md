@@ -86,9 +86,11 @@ Node `^20.19.0 || >=22.22.0`, pnpm `8.15.0`. The backend CLI is
   connection kicks the first (`4009`/`4005`, status `kicked`). Do not open
   new windows to the editor from a synced tab (`new` navigates in the same
   tab).
-- **Document store is in memory**: backend restart loses the working
-  document; the next GUI handshake re-adopts it. No `diagramId` exists on the
-  backend; identity stays in the GUI (Dexie/gist).
+- **Document store defaults to memory**: by default, backend restart loses the
+  working document and the next GUI handshake re-adopts it. Set
+  `DIAGRAM_STATE_FILE` to enable `FileDiagramStateStore` (atomic JSON snapshot
+  persistence across restarts). No `diagramId` exists on the backend; identity
+  stays in the GUI (Dexie/gist).
 - **DBML round-trip**: our DBML codec is `@dbml/core` v12-backed and must
   preserve `uniqueConstraints`, `inherits`, `type`/`enum` fields and the 9
   keys; do not copy the reference's older codec. Run
