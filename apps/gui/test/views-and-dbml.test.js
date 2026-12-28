@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DB } from "../src/data/constants";
+import * as ops from "../src/sync/ops";
+import { applyDiagramPlan } from "../src/utils/dbml/applyPlan";
 import { parseDbml } from "../src/utils/dbml/parse";
 import { appendViews, buildViewSQL } from "../src/utils/views";
 
@@ -82,5 +84,20 @@ describe("GUI pure domain utilities", () => {
       startTableName: "posts",
       endTableName: "users",
     });
+  });
+
+  it("submits enums collection when applyDiagramPlan updates enums", () => {
+    const submitSpy = vi
+      .spyOn(ops, "submitCollection")
+      .mockImplementation(() => {});
+    const setEnums = vi.fn();
+    const enums = [{ id: "e1", name: "role", values: ["admin", "user"] }];
+    try {
+      applyDiagramPlan([{ target: "enums", enums }], { setEnums });
+      expect(setEnums).toHaveBeenCalledWith(enums);
+      expect(submitSpy).toHaveBeenCalledWith("enums", enums);
+    } finally {
+      submitSpy.mockRestore();
+    }
   });
 });

@@ -1,8 +1,11 @@
+import { submitCollection } from "../../sync/ops";
+
 export function applyDiagramPlan(plan, ctx) {
   for (const op of plan) {
     switch (op.target) {
       case "enums":
         ctx.setEnums(op.enums);
+        submitCollection("enums", op.enums);
         break;
       case "table":
         if (op.action === "create") ctx.addTable({ table: op.table }, false);

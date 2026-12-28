@@ -27,6 +27,7 @@ import {
   useViews,
 } from "../../../hooks";
 import { submitDocument } from "../../../sync/ops";
+import { normalizeDiagramIds } from "../../../utils/normalizeIds";
 import { isRtl } from "../../../i18n/utils/rtl";
 import { useExtensions } from "../../../context/ExtensionsContext";
 import { importSQL } from "../../../utils/importSQL";
@@ -131,10 +132,19 @@ export default function Modal({
   }, [modal, title]);
 
   const overwriteDiagram = () => {
-    const nextTables = importData.tables ?? [];
-    const nextRelationships = importData.relationships ?? [];
-    const nextAreas = importData.subjectAreas ?? [];
-    const nextNotes = importData.notes ?? [];
+    const { tables: nextTables, relationships: nextRelationships } =
+      normalizeDiagramIds({
+        tables: importData.tables,
+        relationships: importData.relationships,
+      });
+    const nextAreas = (importData.subjectAreas ?? []).map((a, index) => ({
+      ...a,
+      id: index,
+    }));
+    const nextNotes = (importData.notes ?? []).map((n, index) => ({
+      ...n,
+      id: index,
+    }));
     const nextViews = importData.views ?? [];
     const nextSqlHeader = importData.sqlHeader ?? "";
     const nextEnums = databases[database].hasEnums

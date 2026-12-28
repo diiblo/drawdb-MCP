@@ -704,7 +704,10 @@ export default function ControlPanel({
     }
   };
 
-  const fileImport = () => setModal(MODAL.IMPORT);
+  const fileImport = () => {
+    if (layout.readOnly) return;
+    setModal(MODAL.IMPORT);
+  };
   const viewGrid = () =>
     setSettings((prev) => ({ ...prev, showGrid: !prev.showGrid }));
   const snapToGrid = () =>
