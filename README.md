@@ -13,7 +13,7 @@ The MCP server is provider-agnostic: any agent that speaks Model Context Protoco
 
 ## Relationship to Upstream drawDB
 
-This project began as a fork of [drawDB](https://github.com/drawdb-io/drawdb) and is licensed under AGPL-3.0. Upstream copyrights and reference-fork attribution are kept in [LICENSE](LICENSE) and [NOTICE](NOTICE). Upstream drawDB remains a separate project; full credit goes to its authors.
+This project began as a fork of [drawDB](https://github.com/drawdb-io/drawdb) and is licensed under AGPL-3.0. Upstream copyrights and reference-fork attribution are kept in [LICENSE](LICENSE) and [NOTICE](NOTICE). Upstream drawDB remains a separate project; full credit goes to its authors. See [docs/UPSTREAM.md](docs/UPSTREAM.md) for the upstream tracking and cherry-pick workflow.
 
 ## Architecture
 
