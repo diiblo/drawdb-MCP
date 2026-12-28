@@ -163,7 +163,7 @@ export default function SyncBridge() {
    */
   const adoptDocument = useCallback(
     (state) => {
-      runAsRemote(() => writeDocument(state), { adopted: true });
+      runAsRemote(() => writeDocument(state), { adopted: true, state });
       setUndoStack([]);
       setRedoStack([]);
       setSaveState(State.SAVING);

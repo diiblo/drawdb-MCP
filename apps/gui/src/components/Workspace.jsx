@@ -814,10 +814,22 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
    */
   useEffect(
     () =>
-      onRemoteAdopted(() => {
-        if (!newRequested) setShowSelectDbModal(false);
+      onRemoteAdopted((adoptedState) => {
+        if (newRequested || (isTemplate && loadedDiagramId === "blank")) return;
+        const hasRemoteContent =
+          adoptedState &&
+          ((adoptedState.database && adoptedState.database !== DB.GENERIC) ||
+            adoptedState.tables?.length > 0 ||
+            adoptedState.relationships?.length > 0 ||
+            adoptedState.areas?.length > 0 ||
+            adoptedState.notes?.length > 0 ||
+            adoptedState.enums?.length > 0 ||
+            adoptedState.types?.length > 0 ||
+            adoptedState.views?.length > 0 ||
+            Boolean(adoptedState.sqlHeader?.trim()));
+        if (hasRemoteContent) setShowSelectDbModal(false);
       }),
-    [newRequested],
+    [newRequested, isTemplate, loadedDiagramId],
   );
 
   /**

@@ -51,7 +51,7 @@ function exit() {
  * Run `fn` marked as remote-originated. Returns whatever `fn` returns; if that
  * is a promise the mark is held until it settles.
  */
-export function runAsRemote(fn, { adopted = false } = {}) {
+export function runAsRemote(fn, { adopted = false, state = undefined } = {}) {
   depth += 1;
   let result;
   try {
@@ -64,7 +64,7 @@ export function runAsRemote(fn, { adopted = false } = {}) {
     return result.then(
       (value) => {
         exit();
-        if (adopted) for (const listener of adoptedListeners) listener();
+        if (adopted) for (const listener of adoptedListeners) listener(state);
         return value;
       },
       (error) => {
@@ -74,7 +74,7 @@ export function runAsRemote(fn, { adopted = false } = {}) {
     );
   }
   exit();
-  if (adopted) for (const listener of adoptedListeners) listener();
+  if (adopted) for (const listener of adoptedListeners) listener(state);
   return result;
 }
 

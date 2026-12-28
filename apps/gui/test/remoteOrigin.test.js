@@ -72,8 +72,10 @@ describe("remoteOrigin", () => {
     const unsubscribe = onRemoteAdopted(listener);
     runAsRemote(() => {});
     expect(listener).not.toHaveBeenCalled();
-    runAsRemote(() => {}, { adopted: true });
+    const state = { database: "postgresql" };
+    runAsRemote(() => {}, { adopted: true, state });
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(state);
     unsubscribe();
   });
 
