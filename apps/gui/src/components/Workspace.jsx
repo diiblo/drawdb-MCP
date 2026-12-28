@@ -602,7 +602,10 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           .first();
         if (!template) {
           if (previousLoadedId !== loadedIdRef.current) resetEditorState();
-          if (selectedDb === "") setShowSelectDbModal(true);
+          if (selectedDb === "" || id === "blank") {
+            setSelectedDb("");
+            setShowSelectDbModal(true);
+          }
           return;
         }
         const dbType = coerceDatabase(template.database);
@@ -955,7 +958,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         <Slot name="right-panel" />
       </div>
       <StartModal
-        key={newRequested ? "new" : "initial"}
+        key={`${newRequested ? "new" : "initial"}:${isTemplate ? loadedDiagramId ?? "" : ""}`}
         visible={showSelectDbModal}
         busy={creating}
         onCancel={
