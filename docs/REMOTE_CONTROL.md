@@ -91,11 +91,12 @@ sous `runAsRemote` : il ne renvoie pas d'op au backend (pas d'écho).
 2. Quand le chargement est commité, `markDocumentReady()` autorise le
    handshake (`openDiagram`).
 3. Le backend répond :
-   - `adopted` : son document remplace celui de la GUI (undo/redo vidés,
-     document marqué modifié, `runAsRemote`) ;
-   - `pull` : le document de la GUI est envoyé au backend.
-4. Un état backend vide (premier démarrage ou redémarrage) donne `pull` ; un
-   état déjà alimenté par un agent donne `adopted`.
+   - `adopted` : le backend accepte le document proposé par la GUI ; la GUI le
+     conserve et l'envoie comme document de référence ;
+   - `pull` : le backend a déjà un document actif ; la GUI adopte cet état
+     (undo/redo vidés, sauvegarde locale marquée, `runAsRemote`).
+4. Un état backend vide (premier démarrage ou redémarrage) donne `adopted` ; un
+   état déjà alimenté, notamment par un agent MCP, donne `pull`.
 5. En cas d'échec, la bannière affiche `diagram_handshake_failed` et l'édition
    reste en pause ; recharger la page relance le handshake.
 
@@ -146,8 +147,9 @@ de choix de base, pour enregistrer l'adoption distante.
   supprimer) : op DOC `importDiagram{clearCurrent:true}`, possible seulement en
   statut `synced` ; bloqué en lecture seule.
 - **Redémarrage du backend** : le store mémoire est vide. La GUI se reconnecte
-  et refait le handshake ; si un agent a déjà alimenté le backend, `adopted`
-  remplace le document local ; sinon `pull` renvoie le document local.
+  et refait le handshake ; `adopted` fait accepter au backend le document local.
+  Si le backend contient déjà un état écrit par un agent, `pull` le fait adopter
+  par la GUI.
 - **GUI fermée** : les outils MCP continuent de modifier le document en
   mémoire ; aucun client n'est abonné, les poussées sont ignorées proprement.
   La GUI récupère l'état au prochain handshake.

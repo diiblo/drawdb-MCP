@@ -70,9 +70,10 @@ Au démarrage de l'éditeur :
    `runUnguarded` ;
 2. une fois le document commité (`documentLoaded`), `markDocumentReady()`
    autorise le handshake ;
-3. le backend répond `adopted` (son document est poussé dans la GUI, undo/redo
-   vidés, marqué modifié, `runAsRemote`) ou `pull` (le document local est
-   envoyé au backend) ; un échec affiche `diagram_handshake_failed` ;
+3. le backend répond `adopted` (il accepte le document local proposé) ou
+   `pull` (la GUI adopte le document déjà détenu par le backend, undo/redo
+   vidés, marqué modifié, `runAsRemote`) ; un échec affiche
+   `diagram_handshake_failed` ;
 4. le statut (`syncStatus`) conditionne `layout.readOnly` : hors
    `standalone`/`synced`, l'édition est bloquée (`editGuard` sur 7 contextes).
 
@@ -106,8 +107,8 @@ l'adoption distante.
 - Un seul onglet GUI est connecté à la fois (socket authless) ; une nouvelle
   connexion remplace la précédente (`4009`/`4005`, statut `kicked`).
 - Après redémarrage du backend, le document mémoire est vide : la GUI se
-  reconnecte, refait le handshake (`pull` si le backend n'a rien, `adopted`
-  s'il a déjà été alimenté par un agent), et la bannière `SyncBanner` affiche
+  reconnecte, refait le handshake (`adopted` si le backend n'a rien,
+  `pull` s'il a déjà été alimenté par un agent), et la bannière `SyncBanner` affiche
   l'état (`sync_connecting`, `sync_disconnected`, `sync_kicked`).
 - Le backend ne perd pas le document quand la GUI est fermée : les outils MCP
   continuent de le modifier ; la GUI le récupère au prochain handshake.
