@@ -1,4 +1,4 @@
-import { spawn } from "child_process";
+import { execFileSync, spawn } from "child_process";
 import * as fs from "fs";
 import * as net from "net";
 import * as os from "os";
@@ -17,13 +17,19 @@ interface PersistedState {
   keeperPid: number | null;
   guiPid: number | null;
   backendPid: number | null;
+  containerName: string | null;
+  dockerLogFile: string | null;
 }
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 const STATE_FILE = path.join(os.tmpdir(), "drawdb-e2e-state.json");
-const BACKEND_LOG = path.join(os.tmpdir(), "drawdb-e2e-backend.log");
-const GUI_LOG = path.join(os.tmpdir(), "drawdb-e2e-gui.log");
-const KEEPER_LOG = path.join(os.tmpdir(), "drawdb-e2e-keeper.log");
+const LOG_DIR = process.env.DRAWDB_E2E_LOG_DIR
+  ? path.resolve(REPO_ROOT, process.env.DRAWDB_E2E_LOG_DIR)
+  : os.tmpdir();
+const BACKEND_LOG = path.join(LOG_DIR, "drawdb-e2e-backend.log");
+const GUI_LOG = path.join(LOG_DIR, "drawdb-e2e-gui.log");
+const KEEPER_LOG = path.join(LOG_DIR, "drawdb-e2e-keeper.log");
+const DOCKER_LOG = path.join(LOG_DIR, "drawdb-e2e-docker.log");
 const KEEPER_SCRIPT = path.resolve(__dirname, "browser-keeper.js");
 const READY_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 500;
@@ -256,61 +262,121 @@ function killPid(pid: number | null): void {
   } catch {}
 }
 
-export default async function globalSetup(): Promise<void> {
-  const backendMain = path.join(REPO_ROOT, "apps/backend/dist/main-http.js");
-  const viteBin = path.join(REPO_ROOT, "apps/gui/node_modules/.bin/vite");
-  if (!fs.existsSync(backendMain) || !fs.existsSync(viteBin)) {
-    throw new Error(
-      "The e2e suite needs the built backend (apps/backend/dist/main-http.js) and the GUI dev server. Run `pnpm build` first (or use root `pnpm test:e2e`).",
+function captureAndRemoveDocker(containerName: string | null): void {
+  if (!containerName) return;
+  try {
+    const logs = execFileSync("docker", ["logs", containerName], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 10_000,
+    });
+    fs.writeFileSync(DOCKER_LOG, logs, "utf-8");
+  } catch (err) {
+    process.stderr.write(
+      `[e2e] failed to capture docker logs for ${containerName}: ${err instanceof Error ? err.message : String(err)}\n`,
     );
   }
+  try {
+    execFileSync("docker", ["rm", "-f", containerName], {
+      stdio: "ignore",
+      timeout: 10_000,
+    });
+  } catch {}
+}
 
-  const backendPort = await reserveFreePort();
-  const guiPort = await reserveFreePort();
-  const mcpUrl = `http://127.0.0.1:${backendPort}/mcp`;
-  const guiUrl = `http://127.0.0.1:${guiPort}`;
-
-  process.stderr.write(
-    `[e2e] starting local backend on ${backendPort} and GUI on ${guiPort}...\n`,
-  );
+export default async function globalSetup(): Promise<void> {
+  fs.mkdirSync(LOG_DIR, { recursive: true });
+  const dockerImage = process.env.DRAWDB_E2E_IMAGE?.trim() || "";
 
   let backendPid: number | null = null;
   let guiPid: number | null = null;
   let browserServerPid: number | null = null;
   let keeperPid: number | null = null;
+  let containerName: string | null = null;
+  let mcpUrl: string;
+  let guiUrl: string;
 
   try {
-    backendPid = spawnLogged(
-      process.execPath,
-      [backendMain, "--host", "127.0.0.1", "--port", String(backendPort)],
-      {
-        cwd: REPO_ROOT,
-        env: {
-          ...process.env,
-          LOG_LEVEL: process.env.E2E_BACKEND_LOG_LEVEL ?? "info",
-        },
-        logFile: BACKEND_LOG,
-      },
-    );
-    guiPid = spawnLogged(
-      viteBin,
-      ["--host", "127.0.0.1", "--port", String(guiPort), "--strictPort"],
-      {
-        cwd: path.join(REPO_ROOT, "apps/gui"),
-        env: {
-          ...process.env,
-          VITE_REMOTE_CONTROL_ENABLED: "true",
-          VITE_REMOTE_CONTROL_WS: `ws://127.0.0.1:${backendPort}/remote-control`,
-        },
-        logFile: GUI_LOG,
-      },
-    );
+    if (dockerImage) {
+      const guiPort = await reserveFreePort();
+      const backendPort = await reserveFreePort();
+      containerName = `drawdb-e2e-${process.pid}-${Date.now()}`;
+      process.stderr.write(
+        `[e2e] starting Docker container ${containerName} from ${dockerImage} (gui=${guiPort}, mcp=${backendPort})...\n`,
+      );
+      execFileSync(
+        "docker",
+        [
+          "run",
+          "-d",
+          "--name",
+          containerName,
+          "-p",
+          `127.0.0.1:${guiPort}:80`,
+          "-p",
+          `127.0.0.1:${backendPort}:3000`,
+          dockerImage,
+        ],
+        { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+      guiUrl = `http://127.0.0.1:${guiPort}`;
+      mcpUrl = `${guiUrl}/mcp`;
 
-    await waitForHttp(
-      `http://127.0.0.1:${backendPort}/health`,
-      READY_TIMEOUT_MS,
-    );
-    await waitForHttp(`${guiUrl}/`, READY_TIMEOUT_MS);
+      await waitForHttp(`${guiUrl}/health`, READY_TIMEOUT_MS);
+      await waitForHttp(`${guiUrl}/`, READY_TIMEOUT_MS);
+    } else {
+      const backendMain = path.join(
+        REPO_ROOT,
+        "apps/backend/dist/main-http.js",
+      );
+      const viteBin = path.join(REPO_ROOT, "apps/gui/node_modules/.bin/vite");
+      if (!fs.existsSync(backendMain) || !fs.existsSync(viteBin)) {
+        throw new Error(
+          "The e2e suite needs the built backend (apps/backend/dist/main-http.js) and the GUI dev server. Run `pnpm build` first (or set DRAWDB_E2E_IMAGE for Docker mode).",
+        );
+      }
+
+      const backendPort = await reserveFreePort();
+      const guiPort = await reserveFreePort();
+      mcpUrl = `http://127.0.0.1:${backendPort}/mcp`;
+      guiUrl = `http://127.0.0.1:${guiPort}`;
+
+      process.stderr.write(
+        `[e2e] starting local backend on ${backendPort} and GUI on ${guiPort}...\n`,
+      );
+
+      backendPid = spawnLogged(
+        process.execPath,
+        [backendMain, "--host", "127.0.0.1", "--port", String(backendPort)],
+        {
+          cwd: REPO_ROOT,
+          env: {
+            ...process.env,
+            LOG_LEVEL: process.env.E2E_BACKEND_LOG_LEVEL ?? "info",
+          },
+          logFile: BACKEND_LOG,
+        },
+      );
+      guiPid = spawnLogged(
+        viteBin,
+        ["--host", "127.0.0.1", "--port", String(guiPort), "--strictPort"],
+        {
+          cwd: path.join(REPO_ROOT, "apps/gui"),
+          env: {
+            ...process.env,
+            VITE_REMOTE_CONTROL_ENABLED: "true",
+            VITE_REMOTE_CONTROL_WS: `ws://127.0.0.1:${backendPort}/remote-control`,
+          },
+          logFile: GUI_LOG,
+        },
+      );
+
+      await waitForHttp(
+        `http://127.0.0.1:${backendPort}/health`,
+        READY_TIMEOUT_MS,
+      );
+      await waitForHttp(`${guiUrl}/`, READY_TIMEOUT_MS);
+    }
 
     process.env.MCP_URL = mcpUrl;
     process.env.GUI_URL = guiUrl;
@@ -342,20 +408,23 @@ export default async function globalSetup(): Promise<void> {
       keeperPid,
       guiPid,
       backendPid,
+      containerName,
+      dockerLogFile: dockerImage ? DOCKER_LOG : null,
     };
     fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), "utf-8");
     process.stderr.write(
-      `[e2e] local stack ready: gui=${guiUrl} mcp=${mcpUrl}\n`,
+      `[e2e] ${dockerImage ? "docker" : "local"} stack ready: gui=${guiUrl} mcp=${mcpUrl}\n`,
     );
   } catch (err) {
     process.stderr.write(
       `[e2e] global setup failed: ${err instanceof Error ? err.message : String(err)}\n` +
-        `[e2e] logs: backend=${BACKEND_LOG} gui=${GUI_LOG} keeper=${KEEPER_LOG}\n`,
+        `[e2e] logs: docker=${DOCKER_LOG} backend=${BACKEND_LOG} gui=${GUI_LOG} keeper=${KEEPER_LOG}\n`,
     );
     killPid(keeperPid);
     killPid(browserServerPid);
     killPid(guiPid);
     killPid(backendPid);
+    captureAndRemoveDocker(containerName);
     throw err;
   }
 }

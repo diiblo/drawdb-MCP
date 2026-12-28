@@ -280,10 +280,21 @@ describe("Remote-control synchronization with the GUI", () => {
   it("creates distinct diagrams with the chosen dialect and preserves the previous document", async () => {
     const { browser, page } = await attachToKeeper();
     const readSaved = () =>
-      page.evaluate(`(async () => {
-      const { db } = await import('/src/data/db.js');
-      return db.diagrams.toArray();
-    })()`) as Promise<
+      page.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const open = indexedDB.open("drawDB");
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const idb = open.result;
+              const tx = idb.transaction("diagrams", "readonly");
+              const req = tx.objectStore("diagrams").getAll();
+              req.onerror = () => reject(req.error);
+              req.onsuccess = () => resolve(req.result);
+              tx.oncomplete = () => idb.close();
+            };
+          }),
+      ) as Promise<
         Array<{
           diagramId: string;
           database: string;

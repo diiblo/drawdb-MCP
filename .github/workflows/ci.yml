@@ -62,3 +62,51 @@ jobs:
 
       - name: Run unit tests
         run: pnpm test
+
+  e2e:
+    name: Docker E2E (MCP + GUI + Chromium)
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @drawdb-mcp/e2e exec playwright install chromium
+
+      - name: Build Docker image
+        run: docker build -t drawdb-mcp:e2e .
+
+      - name: Run E2E suite against Docker image
+        env:
+          DRAWDB_E2E_IMAGE: drawdb-mcp:e2e
+          DRAWDB_E2E_LOG_DIR: tests/e2e/logs
+        run: |
+          mkdir -p tests/e2e/logs
+          pnpm --filter @drawdb-mcp/e2e test:ci
+
+      - name: Upload container & E2E logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: tests/e2e/logs
+          if-no-files-found: ignore

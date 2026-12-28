@@ -10,6 +10,8 @@ interface PersistedState {
   keeperPid: number | null;
   guiPid: number | null;
   backendPid: number | null;
+  containerName?: string | null;
+  dockerLogFile?: string | null;
 }
 
 const STATE_FILE = path.join(os.tmpdir(), "drawdb-e2e-state.json");
@@ -66,6 +68,30 @@ export default async function globalTeardown(): Promise<void> {
     await stopProcess(state.browserServerPid, "ms-playwright");
     await stopProcess(state.guiPid, "vite");
     await stopProcess(state.backendPid, "main-http");
+
+    if (state.containerName) {
+      const logTarget =
+        state.dockerLogFile ?? path.join(os.tmpdir(), "drawdb-e2e-docker.log");
+      try {
+        const logs = execFileSync("docker", ["logs", state.containerName], {
+          encoding: "utf-8",
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: 10_000,
+        });
+        fs.mkdirSync(path.dirname(logTarget), { recursive: true });
+        fs.writeFileSync(logTarget, logs, "utf-8");
+      } catch (err) {
+        process.stderr.write(
+          `[e2e] failed to save docker logs (ignored): ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+      }
+      try {
+        execFileSync("docker", ["rm", "-f", state.containerName], {
+          stdio: "ignore",
+          timeout: 10_000,
+        });
+      } catch {}
+    }
   }
 
   try {

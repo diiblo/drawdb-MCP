@@ -189,6 +189,11 @@ export default memo(function Note({ data, onPointerDown }) {
 
   const width = data.width ?? noteWidth;
   const MIN_NOTE_WIDTH = 120;
+  const prevLayoutRef = useRef({
+    id: data.id,
+    width: data.width,
+    content: data.content,
+  });
 
   useEffect(() => {
     const textarea = document.getElementById(`note_${data.id}`);
@@ -199,7 +204,20 @@ export default memo(function Note({ data, onPointerDown }) {
     textarea.style.height = scrollHeight + "px";
     const newHeight = scrollHeight + 42;
 
-    if (newHeight === data.height) return;
+    const prev = prevLayoutRef.current;
+    prevLayoutRef.current = {
+      id: data.id,
+      width: data.width,
+      content: data.content,
+    };
+
+    // Only sync DOM-measured height changes when width or content actually
+    // changed after mount; otherwise importing/opening a note fires a phantom
+    // updateNote that can race subsequent diagram resets or fail round-trips.
+    const editedExisting =
+      prev.id === data.id &&
+      (prev.width !== data.width || prev.content !== data.content);
+    if (!editedExisting || newHeight === data.height) return;
 
     updateNote(data.id, { height: newHeight });
   }, [data.id, data.width, data.height, data.content, updateNote]);

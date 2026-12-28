@@ -1,0 +1,204 @@
+{
+  "database": "postgresql",
+  "sqlHeader": "-- Canonical fixture header\nSET search_path TO public;",
+  "tables": [
+    {
+      "id": "tbl_users",
+      "name": "users",
+      "x": 80,
+      "y": 100,
+      "color": "#175e7a",
+      "comment": "Account records",
+      "indices": [
+        {
+          "id": 0,
+          "name": "idx_users_email",
+          "fields": ["email"],
+          "unique": true
+        }
+      ],
+      "fields": [
+        {
+          "id": "fld_user_id",
+          "name": "id",
+          "type": "INT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": true,
+          "comment": ""
+        },
+        {
+          "id": "fld_user_email",
+          "name": "email",
+          "type": "VARCHAR",
+          "size": 255,
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": true,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "fld_user_role",
+          "name": "role",
+          "type": "role_kind",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "tbl_posts",
+      "name": "posts",
+      "x": 420,
+      "y": 100,
+      "color": "#175e7a",
+      "comment": "Published entries",
+      "indices": [],
+      "fields": [
+        {
+          "id": "fld_post_id",
+          "name": "id",
+          "type": "INT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": true,
+          "notNull": true,
+          "increment": true,
+          "comment": ""
+        },
+        {
+          "id": "fld_post_user_id",
+          "name": "user_id",
+          "type": "INT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        },
+        {
+          "id": "fld_post_title",
+          "name": "title",
+          "type": "VARCHAR",
+          "size": 200,
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": ""
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "rel_posts_user",
+      "name": "fk_posts_user_id",
+      "startTableId": "tbl_posts",
+      "startFieldId": "fld_post_user_id",
+      "endTableId": "tbl_users",
+      "endFieldId": "fld_user_id",
+      "cardinality": "many_to_one",
+      "updateConstraint": "No action",
+      "deleteConstraint": "Cascade"
+    }
+  ],
+  "areas": [
+    {
+      "id": 0,
+      "name": "Core Auth",
+      "x": 40,
+      "y": 40,
+      "width": 660,
+      "height": 340,
+      "color": "#6366f1"
+    }
+  ],
+  "notes": [
+    {
+      "id": 0,
+      "title": "Fixture Note",
+      "content": "Retains all 9 top-level keys",
+      "x": 80,
+      "y": 420,
+      "width": 220,
+      "height": 120,
+      "color": "#fcf7ac"
+    }
+  ],
+  "enums": [
+    {
+      "id": "enum_role_kind",
+      "name": "role_kind",
+      "values": ["admin", "member"]
+    }
+  ],
+  "types": [
+    {
+      "id": "type_audit_stamp",
+      "name": "audit_stamp",
+      "comment": "Audit actor metadata",
+      "fields": [
+        {
+          "id": "tfield_actor",
+          "name": "actor",
+          "type": "VARCHAR",
+          "size": 120
+        },
+        { "id": "tfield_created_at", "name": "created_at", "type": "TIMESTAMP" }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "view_user_posts",
+      "name": "v_user_posts",
+      "x": 420,
+      "y": 420,
+      "color": "#175e7a",
+      "baseTableId": "tbl_posts",
+      "materialized": false,
+      "joins": [
+        {
+          "id": "join_author",
+          "type": "INNER",
+          "tableId": "tbl_users",
+          "on": {
+            "leftTableId": "tbl_posts",
+            "leftFieldId": "fld_post_user_id",
+            "rightFieldId": "fld_user_id"
+          }
+        }
+      ],
+      "columns": [
+        {
+          "id": "col_post_title",
+          "tableId": "tbl_posts",
+          "fieldId": "fld_post_title"
+        },
+        {
+          "id": "col_user_email",
+          "tableId": "tbl_users",
+          "fieldId": "fld_user_email",
+          "alias": "author_email"
+        }
+      ]
+    }
+  ]
+}
