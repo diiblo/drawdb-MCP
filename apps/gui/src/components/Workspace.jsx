@@ -34,7 +34,7 @@ import { isRemoteControlEnabled } from "../remote-control/enabled";
 import { markDocumentReady } from "../sync/documentReady";
 import { runUnguarded } from "../sync/editGuard";
 import { submitDocument } from "../sync/ops";
-import { onRemoteApplied } from "../sync/remoteOrigin";
+import { onRemoteAdopted } from "../sync/remoteOrigin";
 import { SYNC_SYNCED, isEditable } from "../sync/syncStatus";
 import useSyncStatus from "../sync/useSyncStatus";
 import { normalizeDiagramIds } from "../utils/normalizeIds";
@@ -67,9 +67,11 @@ const SIDEPANEL_MIN_WIDTH = 374;
 const reIndex = (items) =>
   (items ?? []).map((item, index) => ({ ...item, id: index }));
 
+const VALID_DATABASES = new Set(Object.values(DB));
+
 /** Valid dialect id, or GENERIC for a legacy/unknown value. */
 const coerceDatabase = (database) =>
-  databases[database] ? database : DB.GENERIC;
+  VALID_DATABASES.has(database) ? database : DB.GENERIC;
 
 /**
  * Wrap a `load()` body so the setters inside it bypass the read-only gate
@@ -92,6 +94,10 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   const [lastSaved, setLastSaved] = useState("");
   const [showSelectDbModal, setShowSelectDbModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [newRequested, setNewRequested] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const pendingSaveRef = useRef(null);
   const [selectedDb, setSelectedDb] = useState("");
   const [startWith, setStartWith] = useState(null);
   const [documentLoaded, setDocumentLoaded] = useState(false);
@@ -210,11 +216,12 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         if (err?.response?.status === 402) {
           setSaveState(State.NONE);
           navigate("/checkout?tier=solo_pro");
-          return;
+          return false;
         }
         setSaveState(State.ERROR);
+        return false;
       }
-      return;
+      return true;
     }
 
     if (isTemplate || (!loadedDiagramId && !isTemplate && !isDiagram)) {
@@ -302,7 +309,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           content: t("diagram_not_found"),
           id: "diagram-not-found",
         });
-        return;
+        return false;
       }
 
       if (!saved) {
@@ -311,11 +318,12 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           content: t("diagram_changed_in_another_tab"),
           id: "diagram-changed-in-another-tab",
         });
-        return;
+        return false;
       }
       setSaveState(State.SAVED);
       setLastSaved(new Date().toLocaleString());
     }
+    return true;
   }, [
     cloudOnly,
     diagramSource,
@@ -383,6 +391,122 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
     );
   };
 
+  const applyDiagramState = useCallback(
+    (diagram) => {
+      const dbType = coerceDatabase(diagram.database);
+      const { tables: nextTables, relationships: nextRelationships } =
+        normalizeDiagramIds({
+          tables: diagram.tables,
+          relationships: diagram.references,
+        });
+      const nextAreas = reIndex(diagram.areas);
+      const nextNotes = reIndex(diagram.notes);
+      const nextViews = diagram.views ?? [];
+      const nextSqlHeader = diagram.sqlHeader ?? "";
+      const nextEnums = diagram.enums ?? [];
+      const nextTypes = diagram.types ?? [];
+      loadedLastModifiedRef.current = diagram.lastModified;
+      applyLoaded(() => {
+        setDatabase(dbType);
+        setGistId(diagram.gistId);
+        setLoadedFromGistId(diagram.loadedFromGistId);
+        setTitle(diagram.name);
+        setTables(nextTables);
+        setRelationships(nextRelationships);
+        setAreas(nextAreas);
+        setNotes(nextNotes);
+        setTransform({ pan: diagram.pan, zoom: diagram.zoom });
+        setTypes(nextTypes);
+        setEnums(nextEnums);
+        setViews(nextViews);
+        setSqlHeader(nextSqlHeader);
+      });
+      submitDocument({
+        database: dbType,
+        tables: nextTables,
+        relationships: nextRelationships,
+        areas: nextAreas,
+        notes: nextNotes,
+        enums: nextEnums,
+        types: nextTypes,
+        views: nextViews,
+        sqlHeader: nextSqlHeader,
+      });
+    },
+    [
+      setDatabase,
+      setGistId,
+      setTitle,
+      setTables,
+      setRelationships,
+      setAreas,
+      setNotes,
+      setTransform,
+      setTypes,
+      setEnums,
+      setViews,
+      setSqlHeader,
+    ],
+  );
+
+  const createDiagram = async (database, option = {}, template = {}) => {
+    if (layout.readOnly || creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
+    try {
+      await pendingSaveRef.current;
+      if (newRequested && !(await save())) return;
+      const { tables: nextTables, relationships: nextRelationships } =
+        normalizeDiagramIds({
+          tables: template.tables ?? [],
+          relationships: template.relationships ?? [],
+        });
+      const diagram = {
+        diagramId: uuidv4(),
+        database,
+        name: template.title ?? "Untitled diagram",
+        lastModified: new Date(),
+        gistId: "",
+        loadedFromGistId: "",
+        tables: nextTables,
+        references: nextRelationships,
+        areas: reIndex(template.subjectAreas),
+        notes: reIndex(template.notes),
+        enums: template.enums ?? [],
+        types: template.types ?? [],
+        views: template.views ?? [],
+        sqlHeader: template.sqlHeader ?? "",
+        pan: { x: 0, y: 0 },
+        zoom: 1,
+      };
+      if (cloudOnly) {
+        await extensions.cloudSave(diagram, { isNew: true });
+      } else {
+        await db.diagrams.add(diagram);
+      }
+      applyDiagramState(diagram);
+      loadedIdRef.current = diagram.diagramId;
+      setDiagramSource(cloudOnly ? "cloud" : "local");
+      setSelectedDb(database);
+      setUndoStack([]);
+      setRedoStack([]);
+      setVersion("");
+      setSaveState(State.SAVED);
+      setLastSaved(new Date().toLocaleString());
+      setShowSelectDbModal(false);
+      setNewRequested(false);
+      if (template.customTypes) mergeCustomTypes(template.customTypes);
+      navigate(`/editor/diagrams/${diagram.diagramId}`, { replace: true });
+      if (option.modal) setStartWith(option);
+    } catch (error) {
+      console.error(error);
+      Toast.error(t("oops_smth_went_wrong"));
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  };
+
   const load = useCallback(
     async (force = false) => {
       const previousLoadedId = loadedIdRef.current;
@@ -412,53 +536,6 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           if (cloudDiagram) return { diagram: cloudDiagram, source: "cloud" };
         }
         return { diagram: null, source: null };
-      };
-
-      /**
-       * Apply a stored row to the editor and tell the backend (DOC op). The
-       * setters run under `runUnguarded` because this is the editor's own load,
-       * not a user edit — at boot it runs while the read-only gate is shut.
-       */
-      const applyDiagramState = (diagram) => {
-        const dbType = coerceDatabase(diagram.database);
-        const { tables: nextTables, relationships: nextRelationships } =
-          normalizeDiagramIds({
-            tables: diagram.tables,
-            relationships: diagram.references,
-          });
-        const nextAreas = reIndex(diagram.areas);
-        const nextNotes = reIndex(diagram.notes);
-        const nextViews = diagram.views ?? [];
-        const nextSqlHeader = diagram.sqlHeader ?? "";
-        const nextEnums = diagram.enums ?? [];
-        const nextTypes = diagram.types ?? [];
-        loadedLastModifiedRef.current = diagram.lastModified;
-        applyLoaded(() => {
-          setDatabase(dbType);
-          setGistId(diagram.gistId);
-          setLoadedFromGistId(diagram.loadedFromGistId);
-          setTitle(diagram.name);
-          setTables(nextTables);
-          setRelationships(nextRelationships);
-          setAreas(nextAreas);
-          setNotes(nextNotes);
-          setTransform({ pan: diagram.pan, zoom: diagram.zoom });
-          setTypes(nextTypes);
-          setEnums(nextEnums);
-          setViews(nextViews);
-          setSqlHeader(nextSqlHeader);
-        });
-        submitDocument({
-          database: dbType,
-          tables: nextTables,
-          relationships: nextRelationships,
-          areas: nextAreas,
-          notes: nextNotes,
-          enums: nextEnums,
-          types: nextTypes,
-          views: nextViews,
-          sqlHeader: nextSqlHeader,
-        });
       };
 
       const resetEditorState = () => {
@@ -656,6 +733,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
     },
     [
       cloudLoad,
+      applyDiagramState,
       setTransform,
       setRedoStack,
       setUndoStack,
@@ -733,10 +811,10 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
    */
   useEffect(
     () =>
-      onRemoteApplied(() => {
-        setShowSelectDbModal(false);
+      onRemoteAdopted(() => {
+        if (!newRequested) setShowSelectDbModal(false);
       }),
-    [],
+    [newRequested],
   );
 
   /**
@@ -752,8 +830,13 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
 
     if (saveState !== State.SAVING) return;
 
-    save();
-  }, [saveState, version, showSelectDbModal, save]);
+    const pending = save();
+    pendingSaveRef.current = pending;
+    pending.catch((error) => {
+      console.error(error);
+      setSaveState(State.ERROR);
+    });
+  }, [saveState, version, showSelectDbModal, save, setSaveState]);
 
   useEffect(() => {
     document.title = "Editor | drawDB";
@@ -779,6 +862,12 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           toolbarContainer={toolbarContainer}
           startWith={startWith}
           setStartWith={setStartWith}
+          remoteControlEnabled={remoteControlEnabled}
+          onNewDiagram={() => {
+            if (layout.readOnly) return;
+            setNewRequested(true);
+            setShowSelectDbModal(true);
+          }}
           onBackToStart={() => setShowSelectDbModal(true)}
           onMoveToCloud={onMoveToCloud}
           aiAssistantConnected={
@@ -866,18 +955,45 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
         <Slot name="right-panel" />
       </div>
       <StartModal
+        key={newRequested ? "new" : "initial"}
         visible={showSelectDbModal}
+        busy={creating}
+        onCancel={
+          newRequested || (isDiagram && loadedDiagramId)
+            ? () => {
+                if (creatingRef.current) return;
+                setShowSelectDbModal(false);
+                setNewRequested(false);
+              }
+            : undefined
+        }
         onStart={(database, option) => {
-          if (layout.readOnly) return;
-          setSelectedDb(database);
-          setDatabase(database);
-          setShowSelectDbModal(false);
-          if (option.modal) setStartWith(option);
+          if (!newRequested && loadedDiagramId && loadedDiagramId !== "blank") {
+            if (layout.readOnly) return;
+            setSelectedDb(database);
+            setDatabase(database);
+            setShowSelectDbModal(false);
+            if (option.modal) setStartWith(option);
+            return;
+          }
+          void createDiagram(database, option);
         }}
-        onTemplate={(templateId) => {
-          if (layout.readOnly) return;
-          setShowSelectDbModal(false);
-          navigate(`/editor/templates/${templateId}`, { replace: true });
+        onTemplate={async (templateId) => {
+          try {
+            const template = await db.templates
+              .where("templateId")
+              .equals(templateId)
+              .first();
+            if (!template) throw new Error("Template not found");
+            await createDiagram(
+              coerceDatabase(template.database),
+              {},
+              template,
+            );
+          } catch (error) {
+            console.error(error);
+            Toast.error(t("oops_smth_went_wrong"));
+          }
         }}
       />
       <Modal

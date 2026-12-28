@@ -26,6 +26,7 @@
 
 let depth = 0;
 const appliedListeners = new Set();
+const adoptedListeners = new Set();
 
 function isThenable(value) {
   return value != null && typeof value.then === "function";
@@ -50,7 +51,7 @@ function exit() {
  * Run `fn` marked as remote-originated. Returns whatever `fn` returns; if that
  * is a promise the mark is held until it settles.
  */
-export function runAsRemote(fn) {
+export function runAsRemote(fn, { adopted = false } = {}) {
   depth += 1;
   let result;
   try {
@@ -63,6 +64,7 @@ export function runAsRemote(fn) {
     return result.then(
       (value) => {
         exit();
+        if (adopted) for (const listener of adoptedListeners) listener();
         return value;
       },
       (error) => {
@@ -72,6 +74,7 @@ export function runAsRemote(fn) {
     );
   }
   exit();
+  if (adopted) for (const listener of adoptedListeners) listener();
   return result;
 }
 
@@ -85,6 +88,11 @@ export function isRemoteOrigin() {
  * unsubscribe function, so callers can register it straight from a React
  * effect's cleanup.
  */
+export function onRemoteAdopted(listener) {
+  adoptedListeners.add(listener);
+  return () => adoptedListeners.delete(listener);
+}
+
 export function onRemoteApplied(listener) {
   appliedListeners.add(listener);
   return () => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   isRemoteOrigin,
   onRemoteApplied,
+  onRemoteAdopted,
   runAsRemote,
 } from "../src/sync/remoteOrigin";
 
@@ -64,6 +65,16 @@ describe("remoteOrigin", () => {
     rejectInner(new Error("nope"));
     await expect(pending).rejects.toThrow("nope");
     expect(isRemoteOrigin()).toBe(false);
+  });
+
+  it("notifies adoption listeners only for adopted documents", () => {
+    const listener = vi.fn();
+    const unsubscribe = onRemoteAdopted(listener);
+    runAsRemote(() => {});
+    expect(listener).not.toHaveBeenCalled();
+    runAsRemote(() => {}, { adopted: true });
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
   });
 
   it("notifies listeners once per OUTERMOST scope", () => {

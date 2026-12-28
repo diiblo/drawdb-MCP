@@ -149,6 +149,8 @@ export default function ControlPanel({
   startWith,
   setStartWith,
   onBackToStart,
+  onNewDiagram,
+  remoteControlEnabled,
   onMoveToCloud,
   aiAssistantConnected,
 }) {
@@ -214,8 +216,6 @@ export default function ControlPanel({
     updateRelationship,
     database,
     sqlHeader,
-    setDatabase,
-    setSqlHeader,
   } = useDiagram();
   const { enums, setEnums, deleteEnum, addEnum, updateEnum } = useEnums();
   const { types, addType, deleteType, updateType, setTypes } = useTypes();
@@ -1234,30 +1234,6 @@ export default function ControlPanel({
     if (layout.readOnly) return;
     setModal(MODAL.OPEN);
   };
-  // In-tab "new": a synced tab must not open a second window (it would kick
-  // this one off the single remote-control socket). Templates/blank resets the
-  // editor and pushes the empty document to the backend.
-  const newDiagram = () => {
-    if (layout.readOnly) return;
-    // Reset in place and push the empty document. Navigating to
-    // /editor/templates/blank remounts the editor, which drops the
-    // remote-control socket and re-runs the load/handshake cycle.
-    setDatabase(DB.GENERIC);
-    setTables([]);
-    setRelationships([]);
-    setAreas([]);
-    setNotes([]);
-    setEnums([]);
-    setTypes([]);
-    setViews([]);
-    setSqlHeader("");
-    setTransform({ zoom: 1, pan: { x: 0, y: 0 } });
-    setUndoStack([]);
-    setRedoStack([]);
-    setTitle("Untitled diagram");
-    setGistId("");
-    submitDocument({ database: DB.GENERIC });
-  };
   const saveDiagramAs = () => setModal(MODAL.SAVEAS);
 
   const saveAsCopy = async (newTitle) => {
@@ -1337,9 +1313,14 @@ export default function ControlPanel({
   const menu = {
     file: {
       new: {
-        function: newDiagram,
-        disabled: layout.readOnly,
+        function: remoteControlEnabled
+          ? onNewDiagram
+          : () => window.open("/editor/templates/blank", "_blank"),
+        disabled: remoteControlEnabled && layout.readOnly,
       },
+      ...(!remoteControlEnabled && {
+        new_window: { function: () => window.open("/editor", "_blank") },
+      }),
       open: {
         function: open,
         shortcut: "Ctrl+O",
@@ -2554,7 +2535,9 @@ export default function ControlPanel({
                   // https://stackoverflow.com/a/70976017/1137077
                   e.target.releasePointerCapture(e.pointerId);
                 }}
-                onClick={!layout.readOnly && (() => setModal(MODAL.RENAME))}
+                onClick={
+                  !layout.readOnly ? () => setModal(MODAL.RENAME) : undefined
+                }
               >
                 <span>{isTemplate ? t("templates") : t("diagrams")}</span>
                 <span className="select-none text-zinc-400 dark:text-zinc-500 mx-1">

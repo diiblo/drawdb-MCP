@@ -15,7 +15,13 @@ const STEP = {
   TEMPLATE: 2,
 };
 
-export default function StartModal({ visible, onStart, onTemplate }) {
+export default function StartModal({
+  visible,
+  onStart,
+  onTemplate,
+  onCancel,
+  busy = false,
+}) {
   const { t } = useTranslation();
   const { settings } = useSettings();
   const { layout } = useLayout();
@@ -78,6 +84,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
   ];
 
   const start = (option) => {
+    if (busy || layout.readOnly) return;
     if (option.template) {
       setSelectedTemplateId(-1);
       setStep(STEP.TEMPLATE);
@@ -97,7 +104,8 @@ export default function StartModal({ visible, onStart, onTemplate }) {
     <Modal
       centered
       width={740}
-      closable={false}
+      closable={!!onCancel && !busy}
+      onCancel={onCancel}
       title={
         step === STEP.START
           ? t("create_new_diagram")
@@ -111,7 +119,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
         step === STEP.DATABASE ? (
           <Button
             theme="solid"
-            disabled={selectedDb === "" || layout.readOnly}
+            disabled={selectedDb === "" || layout.readOnly || busy}
             onClick={() => {
               setSelectedStart(0);
               setStep(STEP.START);
@@ -123,6 +131,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
           <>
             <Button
               type="tertiary"
+              disabled={busy}
               onClick={() =>
                 setStep(step === STEP.TEMPLATE ? STEP.START : STEP.DATABASE)
               }
@@ -132,7 +141,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
             {step === STEP.TEMPLATE ? (
               <Button
                 theme="solid"
-                disabled={selectedTemplateId === -1 || layout.readOnly}
+                disabled={selectedTemplateId === -1 || layout.readOnly || busy}
                 onClick={() => onTemplate(selectedTemplateId)}
               >
                 {t("create")}
@@ -140,7 +149,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
             ) : (
               <Button
                 theme="solid"
-                disabled={layout.readOnly}
+                disabled={layout.readOnly || busy}
                 onClick={() => start(startOptions[selectedStart])}
               >
                 {startOptions[selectedStart]?.template
@@ -157,7 +166,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
           {startOptions.map((o, i) => (
             <button
               key={o.title}
-              disabled={!!o.unsupported || layout.readOnly}
+              disabled={!!o.unsupported || layout.readOnly || busy}
               tabIndex={selectedStart === i ? 0 : -1}
               onClick={() => setSelectedStart(i)}
               onFocus={() => setSelectedStart(i)}
@@ -196,6 +205,7 @@ export default function StartModal({ visible, onStart, onTemplate }) {
           {Object.values(databases).map((x) => (
             <button
               key={x.name}
+              disabled={busy || layout.readOnly}
               onClick={() => setSelectedDb(x.label)}
               onDoubleClick={() => {
                 setSelectedStart(0);
