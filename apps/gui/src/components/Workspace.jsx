@@ -95,6 +95,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   const [showSelectDbModal, setShowSelectDbModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [newRequested, setNewRequested] = useState(false);
+  const newRequestedRef = useRef(false);
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
   const pendingSaveRef = useRef(null);
@@ -494,6 +495,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
       setSaveState(State.SAVED);
       setLastSaved(new Date().toLocaleString());
       setShowSelectDbModal(false);
+      newRequestedRef.current = false;
       setNewRequested(false);
       if (template.customTypes) mergeCustomTypes(template.customTypes);
       navigate(`/editor/diagrams/${diagram.diagramId}`, { replace: true });
@@ -814,7 +816,11 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
   useEffect(
     () =>
       onRemoteAdopted((adoptedState) => {
-        if (newRequested || (isTemplate && loadedDiagramId === "blank")) return;
+        if (
+          newRequestedRef.current ||
+          (isTemplate && loadedDiagramId === "blank")
+        )
+          return;
         const hasRemoteContent =
           adoptedState &&
           ((adoptedState.database && adoptedState.database !== DB.GENERIC) ||
@@ -828,7 +834,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
             Boolean(adoptedState.sqlHeader?.trim()));
         if (hasRemoteContent) setShowSelectDbModal(false);
       }),
-    [newRequested, isTemplate, loadedDiagramId],
+    [isTemplate, loadedDiagramId],
   );
 
   /**
@@ -879,6 +885,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
           remoteControlEnabled={remoteControlEnabled}
           onNewDiagram={() => {
             if (layout.readOnly) return;
+            newRequestedRef.current = true;
             setNewRequested(true);
             setShowSelectDbModal(true);
           }}
@@ -977,6 +984,7 @@ export default function WorkSpace({ forcedDiagramId } = {}) {
             ? () => {
                 if (creatingRef.current) return;
                 setShowSelectDbModal(false);
+                newRequestedRef.current = false;
                 setNewRequested(false);
               }
             : undefined

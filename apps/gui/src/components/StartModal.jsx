@@ -105,6 +105,7 @@ export default function StartModal({
       centered
       width={740}
       closable={!!onCancel && !busy}
+      maskClosable={false}
       onCancel={onCancel}
       title={
         step === STEP.START
